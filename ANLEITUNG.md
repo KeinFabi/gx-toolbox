@@ -1,0 +1,100 @@
+# GX-Toolbox by KeinFabi – Admin-Modul für Gambio
+
+Backups, automatische Backups, Wiederherstellung, Testshop und Gambio-Updates per Knopfdruck direkt im Gambio-Admin.
+Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.0 (mit Update-Service).
+
+## Installation (ca. 2 Minuten)
+
+1. Den Ordner `GXModules` aus diesem Paket per FTP ins Shop-Hauptverzeichnis hochladen
+   (es kommt nur `GXModules/KeinFabi/GXToolbox` dazu, nichts wird überschrieben).
+2. Im Admin: **Module → Modul-Center → „GX-Toolbox (Backups & Testshop)“ → Installieren**.
+3. **Toolbox → Cache leeren → „Textbausteine“** leeren, damit der Menüeintrag beschriftet ist.
+4. Aufrufen unter **Werkzeuge → GX-Toolbox**.
+
+## Automatische Backups einschalten
+
+- Reiter **Automatische Backups**: Haken setzen, Uhrzeit wählen, speichern.
+  Dabei wird die Gambio-Aufgabe „GX-Toolbox: automatische Backups“ automatisch aktiviert.
+- Gambios „Zeitgesteuerte Aufgaben“ laufen nur, wenn beim Hoster ein **Cronjob jede Minute** die Adresse
+  aufruft, die auf der Seite angezeigt wird (`shop.php?do=Cronjobs/Run&token=…`).
+  Alternative ohne Gambio-Aufgaben: die angezeigte `runner.php?action=cron&key=…`-Adresse.
+- Die Ampel auf der Übersicht zeigt, ob das letzte Komplett-Backup aktuell ist und ob der Zeitplaner läuft.
+
+## Gambio-Update einspielen (Reiter „Gambio-Update“)
+
+1. **Immer zuerst im Testshop.** Die Toolbox wird beim Erstellen des Testshops mitkopiert, also dort unter
+   Werkzeuge → GX-Toolbox genauso bedienen.
+2. Auf <https://www.gambio-support.de/de/downloads> anmelden, beim passenden Paket („Update von vX auf vY“)
+   mit der rechten Maustaste auf den Download-Button → **„Adresse des Links kopieren“**.
+3. In der Toolbox einfügen → **Herunterladen**. Der Server lädt das Paket selbst (fortsetzbar, nur von
+   gambio-support.de). Viele Server werden von gambio-support.de aber blockiert (Meldung „HTTP 403“). Dann
+   die ZIP im Browser laden und über **Hochladen** einspielen (in 1-MB-Stücken, Upload-Grenzen des Hosters
+   spielen keine Rolle).
+4. Die Toolbox prüft automatisch:
+   - **Version:** Passt das Paket zum Shop? Zu alt, schon installiert oder Lücke dazwischen → gesperrt. Maßgeblich ist der
+     Datenbank-Stand (`INSTALLED_VERSION`), daher lässt sich auch ein unterbrochenes Update abschließen.
+   - **PHP-Version und PHP-Erweiterungen** laut Paket (`vendor/composer/platform_check.php`).
+   - **Speicherplatz** für das Update, eine Sicherheitskopie und 1 GB Reserve.
+   - **Schreibrechte** für jede einzelne Datei des Pakets.
+   - **Fremd-Module**, die Gambio-Klassen überladen, die das Update ändert, und eigene Themes auf Basis von Malibu/Honeygrid.
+   - ob der **Gambio-Updater automatisch** laufen kann (PHP auf der Kommandozeile).
+5. **Installieren:**
+   1. Komplett-Backup als Sicherheitskopie.
+   2. Shop offline.
+   3. Dateien einspielen. Nicht angefasst werden configure-Dateien, `config/.env.php`, `.htaccess` und `robots.txt`.
+   4. Gambios eigener Updater (`gambio_updater/update.cli.php`) passt die Datenbank an und räumt alte Dateien weg.
+   5. Shop wieder online.
+
+   Im Live-Shop muss zur Bestätigung die Shop-Domain eingetippt werden.
+6. Danach: Admin → Toolbox → Cache leeren → alle Einträge, dann Shop und Bestellablauf durchklicken.
+
+Ist die Kommandozeile beim Hoster gesperrt, spielt die Toolbox nur die Dateien ein und zeigt den Link zu
+`/gambio_updater/`. Dort mit dem Admin-Zugang anmelden, das Update ausführen und danach in der Toolbox
+„Shop wieder online schalten“ klicken. Schlägt etwas fehl, bleibt der Shop offline. Zurück zum alten Stand geht es über
+Backups → Sicherheitskopie „vor-update“ → Wiederherstellen (alles). Oder die Ursache beheben und das Update
+erneut starten: Die Toolbox erkennt das unterbrochene Update und schaltet den Shop am Ende wieder so, wie er
+vor dem ersten Versuch war.
+
+## Wo liegen die Backups?
+
+Wenn möglich **außerhalb** des Webverzeichnisses (`…/gx-toolbox-<shopordner>`). Bei Shared Hosting geht das
+oft nicht, dann in einem gesperrten Ordner mit Zufallsnamen im Modul (`data-xxxxxxxx`, per `.htaccess` gesperrt).
+Wichtige Backups zusätzlich **herunterladen** (Knöpfe ⬇ in der Backup-Liste).
+Hinweis: Die Sperre per `.htaccess` gilt für Apache. Bei **nginx** muss der Ordner in der Server-Konfiguration
+gesperrt werden, oder die Backups liegen außerhalb des Webverzeichnisses.
+
+Backups sind im selben Format wie bei der Kommandozeilen-Version `gambio-toolbox.sh`
+(`datenbank.sql.gz`, `dateien.tar.gz`, `info.txt`, `SHA256SUMS`) und lassen sich auch von Hand einspielen
+(`zcat datenbank.sql.gz | mysql …`, `tar -xzf dateien.tar.gz`).
+
+## Was passiert bei …
+
+**Backup:** Datenbank (Tabelle für Tabelle) + alle Dateien ohne Cache-Inhalte, danach Prüfsummen und sofortige
+Prüfung. Große Shops werden in Häppchen von ca. 20 Sekunden gesichert, das umgeht Zeitlimits beim Hoster.
+
+**Wiederherstellen:** prüft das Backup → legt eine Sicherheitskopie des jetzigen Stands an → Shop offline →
+Datenbank und/oder Dateien zurück (Dateien, die es im Backup nicht gab, werden entfernt) → Cache leeren →
+Offline-Zustand wie vorher. Nie angefasst werden: `configure.php` (alle vier), `cache/`, Unter-Shops
+(z.B. `/testshop`) und die GX-Toolbox selbst. Zur Bestätigung muss die Shop-Adresse eingetippt werden.
+
+**Testshop:** Kopie von Dateien und Datenbank in einen Unterordner (empfohlen) oder auf eine eigene Domain.
+Im Testshop werden abgeschaltet: Shop-Key, Gambio Hub/Store-Verbindung, Google Merchant Center / Google Ads / Analytics
+(nur lokal getrennt – im Testshop dort NICHT „trennen“ klicken, das widerruft den Zugang auch für den Live-Shop), alle Zahlungsarten, alle Zeitgesteuerten
+Aufgaben, automatische E-Mails (wahlweise **alle** E-Mails). Dazu kommen robots.txt „Disallow: /“,
+`X-Robots-Tag: noindex` und optional ein Verzeichnisschutz. Der Live-Shop bleibt online und wird nur gelesen
+(Ausnahme auf Wunsch: eine `Disallow`-Zeile in seiner robots.txt).
+
+## Sicherungen gegen Bedienfehler
+
+- Live-Datenbank, Live-Domain oder Live-Ordner als Ziel → wird abgelehnt.
+- Unterordner-Name, den es im Shop schon gibt (z.B. `admin`, `images`) → wird abgelehnt.
+- Ziel sieht wie ein echter Shop aus (Shop-Key, Bestellungen der letzten 14 Tage, kein Schutz) → nur mit „ÜBERSCHREIBEN“.
+- Eigene Domain: Prüfung, ob sie im DNS steht und ob sie wirklich auf den angegebenen Ordner zeigt (Probedatei).
+- Zu wenig Speicherplatz (inkl. 1 GB Reserve) → Abbruch, bevor etwas verändert wird.
+- Immer nur ein Auftrag gleichzeitig; ein geschlossenes Browserfenster pausiert ihn nur.
+
+## Deinstallieren
+
+Modul-Center → Deinstallieren, danach `GXModules/KeinFabi` löschen. Die Backups liegen im angezeigten Ordner und
+werden **nicht** automatisch gelöscht. Vorher die automatischen Backups ausschalten
+(sonst läuft die Gambio-Aufgabe ins Leere, sie richtet aber keinen Schaden an).

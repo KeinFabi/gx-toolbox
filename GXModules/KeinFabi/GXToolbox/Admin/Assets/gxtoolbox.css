@@ -1,0 +1,82 @@
+/* GX-Toolbox by KeinFabi */
+.gxtb { --c1: #0ea5c6; --c2: #2563eb; --c3: #a21caf; --ok: #15803d; --warn: #b45309; --err: #b91c1c;
+        --line: #e5e7eb; --muted: #6b7280; max-width: 1200px; margin: 0 auto 60px; font-size: 14px; }
+.gxtb-hero { background: #0f172a; border-radius: 10px; padding: 18px 22px 14px; margin: 10px 0 18px; overflow-x: auto; }
+.gxtb-ascii { margin: 0; background: none; border: 0; padding: 0; font: 14px/1.2 Consolas, "DejaVu Sans Mono", "Courier New", monospace !important; letter-spacing: 0; white-space: pre; }
+.gxtb-ascii .l1, .gxtb-ascii .l2 { color: #22d3ee; }
+.gxtb-ascii .l3, .gxtb-ascii .l4 { color: #60a5fa; }
+.gxtb-ascii .l5 { color: #e879f9; }
+.gxtb-by { color: #94a3b8; margin-top: 8px; font-size: 13px; }
+.gxtb-by b { color: #facc15; }
+
+.gxtb-tabs { list-style: none; display: flex; gap: 4px; padding: 0; margin: 0 0 16px; border-bottom: 2px solid var(--line); flex-wrap: wrap; }
+.gxtb-tabs button { border: 0; background: none; padding: 10px 16px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+.gxtb-tabs button.active { color: var(--c2); border-bottom-color: var(--c2); }
+.gxtb-pane { display: none; }
+.gxtb-pane.active { display: block; }
+.gxtb-loading { color: var(--muted); padding: 30px; text-align: center; }
+
+.gxtb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.gxtb-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.gxtb-card h4 { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.gxtb-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.gxtb-card dt { color: var(--muted); font-weight: 400; }
+.gxtb-card dd { margin: 0; word-break: break-all; }
+.gxtb-health { display: flex; gap: 14px; align-items: flex-start; }
+.gxtb-dot { width: 38px; height: 38px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-size: 20px; font-weight: 700; }
+.gxtb-dot.ok { background: var(--ok); } .gxtb-dot.warn { background: var(--warn); } .gxtb-dot.error { background: var(--err); }
+.gxtb-muted { color: var(--muted); }
+.gxtb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+.gxtb .btn { border-radius: 6px; }
+
+.gxtb-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.gxtb-table th, .gxtb-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.gxtb-table th { background: #f8fafc; font-weight: 600; color: #374151; }
+.gxtb-table tr:last-child td { border-bottom: 0; }
+.gxtb-table td.act { white-space: nowrap; text-align: right; }
+.gxtb-table td.act .btn { padding: 2px 8px; font-size: 12px; margin-left: 3px; }
+.gxtb-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #eef2ff; color: #3730a3; }
+.gxtb-badge.auto { background: #ecfeff; color: #155e75; }
+.gxtb-badge.safety { background: #fef3c7; color: #92400e; }
+.gxtb-badge.bad { background: #fee2e2; color: #991b1b; }
+
+.gxtb-form { display: grid; grid-template-columns: 240px 1fr; gap: 10px 16px; align-items: center; max-width: 820px; }
+.gxtb-form label.l { font-weight: 600; margin: 0; }
+.gxtb-form input[type=text], .gxtb-form input[type=password], .gxtb-form input[type=number], .gxtb-form input[type=time] { max-width: 360px; }
+.gxtb-form .full { grid-column: 1 / -1; }
+.gxtb-form small { color: var(--muted); display: block; }
+.gxtb-check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 0; }
+.gxtb-check input { margin-top: 3px; }
+.gxtb-modes { display: flex; gap: 12px; flex-wrap: wrap; }
+.gxtb-mode { border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; flex: 1 1 280px; }
+.gxtb-mode.sel { border-color: var(--c2); background: #eff6ff; }
+.gxtb-mode b { display: block; margin-bottom: 4px; }
+
+.gxtb-msg { border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.gxtb-msg.err { background: #fee2e2; color: #7f1d1d; }
+.gxtb-msg.warn { background: #fef3c7; color: #78350f; }
+.gxtb-msg.ok { background: #dcfce7; color: #14532d; }
+.gxtb-msg.info { background: #eff6ff; color: #1e3a8a; }
+.gxtb-msg ul { margin: 4px 0 0 18px; padding: 0; }
+.gxtb-redbox { border: 3px solid var(--err); background: #fff1f2; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+.gxtb-redbox h4 { color: var(--err); margin-top: 0; }
+.gxtb code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+
+.gxtb-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 10000; display: grid; place-items: center; }
+.gxtb-overlay[hidden] { display: none; }
+.gxtb-dialog { background: #fff; border-radius: 12px; width: min(760px, 94vw); padding: 20px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.gxtb-dialog h3 { margin: 0 0 12px; font-size: 18px; }
+.gxtb-progress { position: relative; height: 24px; background: #e5e7eb; border-radius: 12px; overflow: hidden; }
+.gxtb-bar { height: 100%; background: linear-gradient(90deg, var(--c1), var(--c2), var(--c3)); transition: width .4s; }
+.gxtb-pct { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #111; }
+.gxtb-phase { margin: 10px 0 6px; font-weight: 600; }
+.gxtb-log { height: 220px; overflow: auto; background: #0f172a; color: #cbd5e1; font-size: 12px; border-radius: 8px; padding: 10px; margin: 0; white-space: pre-wrap; }
+.gxtb-log .e { color: #fca5a5; } .gxtb-log .w { color: #fcd34d; }
+.gxtb-hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.gxtb-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.gxtb-restore { background: #fff7ed; border: 1px solid #fdba74; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+.gxtb-steps { margin: 6px 0 10px; padding-left: 20px; }
+.gxtb-steps li { margin: 3px 0; }
+.gxtb-upd-pkg dl { grid-template-columns: 150px 1fr; }
+.gxtb-upd-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; max-width: 900px; }
+.gxtb-upd-row .form-control { flex: 1 1 420px; }
