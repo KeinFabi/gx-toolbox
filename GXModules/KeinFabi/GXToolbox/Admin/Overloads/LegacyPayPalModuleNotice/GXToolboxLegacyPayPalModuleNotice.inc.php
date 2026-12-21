@@ -10,6 +10,19 @@ class GXToolboxLegacyPayPalModuleNotice extends GXToolboxLegacyPayPalModuleNotic
 {
     public function sync(): void
     {
+        // Läuft bei jedem Admin-Aufruf (Info-Box). Nach Installation/Update der GX-Toolbox: Texte und Admin-Menü
+        // einmal neu aufbauen – entspricht Gambios „Cache leeren“, damit niemand das von Hand machen muss.
+        $flag = DIR_FS_CATALOG . 'cache/gxtoolbox-rebuild.flag';
+        if (is_file($flag) && @unlink($flag)) {
+            try {
+                MainFactory::create_object('PhraseCacheBuilder', [])->build();
+            } catch (\Throwable $e) {
+            }
+            try {
+                MainFactory::create_object('CacheControl')->clear_menu_cache();
+            } catch (\Throwable $e) {
+            }
+        }
         $hide = false;
         try {
             $hide = (string)MainFactory::create('ConfigurationStorage', 'modules/KeinFabiGXToolbox')->get('hidePaypal3Notice') === '1';

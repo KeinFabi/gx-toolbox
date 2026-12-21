@@ -92,16 +92,25 @@ final class Util
      * Gambios Caches für Menü, Modul-Dateiliste und Überladungen direkt löschen (Gambio baut sie beim nächsten Aufruf neu).
      * Nötig nach dem Hochladen einer neuen Modulversion – sonst bleiben altes Menü und alte Überladungen aktiv.
      */
+    /** Namensräume, die Gambios „Cache leeren“ ebenfalls stehen lässt (keine reinen Zwischenspeicher) */
+    public const PRESERVED_CACHES = ['post-installation', 'shopping_carts_to_reset', 'wishlists_to_reset', 'gxapi_v3_sessions', 'paypal2hub'];
+    public const REBUILD_FLAG     = 'cache/gxtoolbox-rebuild.flag';
+
+    /**
+     * Wie Gambios „Cache leeren“ (CacheControl::clear_data_cache): alle cache/*.cache außer den geschützten
+     * Namensräumen und alle cache/*.pdc. Dazu ein Merker, damit beim nächsten Admin-Aufruf die Texte
+     * (Menüpunkte) und das Admin-Menü neu aufgebaut werden – das geht nur innerhalb von Gambio.
+     */
     public static function clearModuleCaches(string $root): int
     {
         $n = 0;
-        foreach (['admin_menu-*.cache', '*GXModules*', '*MainFactory*', '*directory_cache*', '*module_registry*', '*ModuleRegistry*'] as $pat) {
-            foreach (glob("$root/cache/$pat") ?: [] as $f) {
-                if (is_file($f) && @unlink($f)) {
-                    $n++;
-                }
+        foreach (array_merge(glob("$root/cache/*.cache") ?: [], glob("$root/cache/*.pdc") ?: []) as $f) {
+            $ns = preg_replace('/-[0-9a-f]{32}\.cache$/', '', basename($f));
+            if (is_file($f) && !in_array($ns, self::PRESERVED_CACHES, true) && @unlink($f)) {
+                $n++;
             }
         }
+        @file_put_contents("$root/" . self::REBUILD_FLAG, (string)time());
         return $n;
     }
 
