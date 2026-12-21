@@ -338,19 +338,30 @@
         const h = r.health, ig = r.integrity, ic = {ok: '✔', info: 'i', warn: '!', error: '✖'};
         const rows = h.items.map(i => `<tr><td style="width:34px"><div class="gxtb-dot ${i.level === 'info' ? 'ok' : i.level}" style="width:24px;height:24px;font-size:13px">${ic[i.level]}</div></td>
             <td style="width:190px"><b>${esc(i.label)}</b></td><td>${esc(i.text)}${i.hint ? `<div class="gxtb-muted">${esc(i.hint)}</div>` : ''}</td></tr>`).join('');
-        const list = (title, arr, fmt) => arr && arr.length ? `<details style="margin-top:6px"><summary><b>${esc(title)}</b> (${arr.length})</summary>
-            <pre style="max-height:220px;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd">${esc(arr.map(fmt || (x => x)).join('\n'))}</pre></details>` : '';
+        // lange Listen nach Ordner zusammenfassen (Ordner mit vielen Dateien = meist ein Modul / eine Bibliothek)
+        const grouped = arr => {
+            if (arr.length <= 25) return arr.join('\n');
+            const g = {};
+            arr.forEach(f => { const p = f.split('/'); const k = p.length > 2 ? p.slice(0, 2).join('/') + '/' : (p.length > 1 ? p[0] + '/' : '(Hauptverzeichnis)'); (g[k] = g[k] || []).push(f); });
+            return Object.entries(g).sort((a, b) => b[1].length - a[1].length)
+                .map(([k, v]) => v.length > 3 ? `${k}  (${v.length} Dateien)` : v.join('\n')).join('\n');
+        };
+        const list = (title, arr, fmt, hint) => arr && arr.length ? `<details style="margin-top:6px"><summary><b>${esc(title)}</b> (${arr.length}${arr.length >= 2000 ? '+' : ''})</summary>
+            ${hint ? `<div class="gxtb-muted" style="margin:4px 0">${hint}</div>` : ''}
+            <pre style="max-height:260px;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd">${esc(fmt ? arr.map(fmt).join('\n') : grouped(arr))}</pre></details>` : '';
         let igHtml = '<div class="gxtb-muted">Noch nicht durchgeführt.</div>';
         if (ig) {
             const lv = {ok: ['ok', 'Keine Auffälligkeiten gefunden.'], warn: ['warn', 'Es gibt Abweichungen – bitte ansehen (oft harmlose Anpassungen).'],
                         error: ['err', 'Verdächtige Funde! Bitte sofort ansehen – im Zweifel einen Fachmann fragen.']}[ig.level];
             igHtml = `<div class="gxtb-msg ${lv[0]}"><b>${esc(lv[1])}</b> Geprüft am ${esc(ig.when)} · ${ig.files} Dateien
-              ${ig.hasRef ? `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen` : `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`}</div>
-              ${list('Verdächtiger Code', ig.suspicious, x => x.file + '   ← ' + x.why)}
-              ${list('PHP-Dateien in Upload-Ordnern (gehören dort nicht hin)', ig.upload)}
-              ${list('Veränderte Gambio-Dateien', ig.modified)}
-              ${list('Fremde PHP-Dateien im Gambio-Kern', ig.unknown)}
-              ${list('In den letzten 7 Tagen geänderte PHP-Dateien', ig.recent)}`;
+              ${ig.hasRef ? `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen` : `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`}
+              ${ig.legacy ? `<br><span class="gxtb-muted">✔ ${ig.legacy} Dateien sind unveränderte Originale älterer Gambio-Versionen (bei Updates liegen geblieben – harmlos).</span>` : ''}
+              ${ig.cosmetic ? `<br><span class="gxtb-muted">✔ ${ig.cosmetic} Dateien unterscheiden sich nur in Kommentaren/Zeilenenden – harmlos.</span>` : ''}</div>
+              ${list('Verdächtiger Code', ig.suspicious, x => x.file + '   ← ' + x.why, 'Bitte ansehen: Solcher Code ist typisch für Hintertüren. Manche Module nutzen ihn aber auch harmlos – im Zweifel den Modul-Hersteller oder einen Fachmann fragen.')}
+              ${list('PHP-Dateien in Upload-Ordnern', ig.upload, null, 'In Bilder-/Upload-Ordnern haben PHP-Dateien nichts zu suchen – typischer Ort für eingeschleuste Dateien.')}
+              ${list('Veränderte Gambio-Dateien', ig.modified, null, 'Code weicht vom Original ab. Häufig gewollte Anpassungen (z.B. von einer Agentur) – unbekannte Änderungen ansehen.')}
+              ${list('Fremde PHP-Dateien', ig.unknown, null, 'Weder in Gambio noch in einer älteren Gambio-Version enthalten – meist Zusatzmodule oder hochgeladene Ordner. Unbekanntes ansehen.')}
+              ${list('In den letzten 7 Tagen geänderte PHP-Dateien', ig.recent, null, 'Passt das zu Updates/Modul-Installationen der letzten Tage?')}`;
         }
         p.innerHTML = `
           <div class="gxtb-actions"><button type="button" class="btn btn-outline-secondary btn-default" data-act="health-reload">Neu prüfen</button>
