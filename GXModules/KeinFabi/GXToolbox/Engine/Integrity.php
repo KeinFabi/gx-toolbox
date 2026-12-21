@@ -33,6 +33,10 @@ final class Integrity
         'Datei-Upload-Hintertür' => '/move_uploaded_file\s*\(\s*\$_FILES\s*\[[^\]]+\]\s*\[\s*[\'"]tmp_name[\'"]\s*\]\s*,\s*\$_(GET|POST|REQUEST)/i',
     ];
 
+    /** lädt Gambio von selbst (Ordner/URL) oder rufen fremde Dienste auf – „nirgends erwähnt“ heißt hier nicht „unbenutzt“ */
+    private const AUTO_LOADED = '#^(system/overloads/|GambioAdmin/Modules/|GambioApi/|GXMainComponents/Modules/|GXMainComponents/Controllers/'
+                              . '|actindo/|ext/|api|callback/|(?!security-update-)[^/]+$)#i';
+
     private Job $job;
 
     public function __construct(Job $job)
@@ -47,7 +51,7 @@ final class Integrity
 
     public static function steps(array $p): array
     {
-        return ['reference', 'filelist', 'scan', 'report'];
+        return ['reference', 'filelist', 'scan', 'usage', 'report'];
     }
 
     private function shop(): Shop
@@ -79,7 +83,7 @@ final class Integrity
             if ($json && $sig && ($s = base64_decode(trim($sig), true)) !== false && strlen($s) === SODIUM_CRYPTO_SIGN_BYTES
                 && sodium_crypto_sign_verify_detached($s, $json, base64_decode(SelfUpdate::PUBKEY))) {
                 $j   = json_decode($json, true);
-                $ref = isset($j['files']) && is_array($j['files']) ? ['files' => $j['files'], 'known' => (array)($j['known'] ?? [])] : null;
+                $ref = isset($j['files']) && is_array($j['files']) ? ['files' => $j['files'], 'known' => (array)($j['known'] ?? []), 'old' => (array)($j['old'] ?? [])] : null;
             }
         } catch (\Throwable $e) {
         }
@@ -165,12 +169,13 @@ final class Integrity
         $root = $this->shop()->root;
         $list = $this->job->tmpDir() . '/files.lst';
         $st   = &$this->job->d('scan', ['off' => 0, 'n' => 0, 'modified' => [], 'unknown' => [], 'upload' => [], 'suspicious' => [],
-                                        'recent' => [], 'checked' => 0, 'legacy' => 0, 'cosmetic' => 0]);
-        static $files = null, $known = null;
+                                        'recent' => [], 'checked' => 0, 'legacy' => 0, 'cosmetic' => 0, 'outdated' => [], 'cand' => []]);
+        static $files = null, $known = null, $old = [];
         if ($files === null) {
             $r     = $this->job->d('hasRef', false) ? (json_decode((string)file_get_contents($this->job->tmpDir() . '/ref.json'), true) ?: []) : [];
             $files = (array)($r['files'] ?? []);
             $known = array_flip((array)($r['known'] ?? []));
+            $old   = (array)($r['old'] ?? []);
         }
         $fh = fopen($list, 'rb');
         fseek($fh, $st['off']);
@@ -208,7 +213,11 @@ final class Integrity
                 }
                 $c = $isPhp ? self::codeHash($code) : '';
                 if ($c !== '' && ($c === $t || isset($known[$c]))) {
-                    $st[$c === $t ? 'cosmetic' : 'legacy']++;    // nur Kommentare/Leerraum anders bzw. Original einer älteren Version
+                    if ($c === $t) {
+                        $st['cosmetic']++;                       // nur Kommentare/Leerraum anders
+                    } else {
+                        $st['outdated'][] = $rel;                // Gambio braucht die Datei, sie liegt aber in alter Fassung da
+                    }
                     continue;
                 }
                 $st['modified'][] = $rel;
@@ -229,6 +238,10 @@ final class Integrity
                 $c = self::codeHash((string)@file_get_contents($abs));
                 if ($c !== '' && isset($known[$c])) {
                     $st['legacy']++;                             // Datei einer älteren Gambio-Version, unverändert
+                    // entfernbar nur, wenn sie auch genau an dieser Stelle zu einer alten Version gehörte
+                    if (in_array($c, explode(',', (string)($old[$rel] ?? '')), true) && strncmp($rel, 'callback/', 9) !== 0) {
+                        $st['cand'][$rel] = $c;
+                    }
                     continue;
                 }
                 $st['unknown'][] = $rel;
@@ -245,6 +258,163 @@ final class Integrity
         }
         $this->job->phase('Prüfe Dateien … (' . $st['n'] . ' von ' . $total . ')', 10 + 85 * min(1, $st['n'] / $total));
         return $eof;
+    }
+
+    private static function words(string $text): array
+    {
+        preg_match_all('/[A-Za-z0-9_\-]{2,}/', $text, $m);
+        $w = [];
+        foreach ($m[0] as $x) {
+            $w[strtolower($x)] = true;
+            foreach (explode('-', $x) as $y) {
+                $w[strtolower($y)] = true;
+            }
+        }
+        return $w;
+    }
+
+    /**
+     * Woran erkennt man, dass eine Datei noch benutzt wird?
+     * [Wörter, Zusatz]: eines der Wörter kommt vor und (falls gesetzt) auch der Zusatztext.
+     * Klasse mit Namespace -> Klassenname + Anfang des Namespace; sonst Klassen-/Dateiname;
+     * Allerweltsnamen wie routes.php -> „Ordner/routes.php“.
+     */
+    private static function usageKey(string $rel, string $code, bool $generic): array
+    {
+        $base = strtolower(basename($rel));
+        $stem = explode('.', $base)[0];
+        preg_match_all('/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+(\w+)/mi', $code, $m);
+        $cls = array_map('strtolower', $m[1]);
+        if ($cls && preg_match('/^\s*(?:<\?php\s+)?namespace\s+([\w\\\\]+)/mi', $code, $n)) {
+            return [$cls, strtolower(implode('\\', array_slice(explode('\\', $n[1]), 0, 4)))];
+        }
+        if ($cls) {
+            return [array_values(array_unique(array_merge($cls, $generic ? [] : [$stem]))), ''];
+        }
+        return [[$stem], $generic ? strtolower(basename(dirname($rel))) . '/' . $base : ''];
+    }
+
+    /** welche Kandidaten erwähnt dieser Text? */
+    private static function mentions(string $text, array $keys, array $byWord): array
+    {
+        $hit = [];
+        $low = null;
+        foreach (array_intersect_key($byWord, self::words($text)) as $rels) {
+            foreach ($rels as $rel) {
+                if ($keys[$rel][1] !== '') {
+                    $low = $low ?? strtolower(str_replace('\\\\', '\\', $text));
+                    if (strpos($low, $keys[$rel][1]) === false) {
+                        continue;
+                    }
+                }
+                $hit[$rel] = true;
+            }
+        }
+        return array_keys($hit);
+    }
+
+    /**
+     * Welche Überbleibsel werden noch benutzt? Wer benutzt wird, zieht alles mit, was er selbst erwähnt,
+     * seinen ganzen Modulordner und gleichnamige Begleitklassen.
+     */
+    public function stepUsage(float $deadline): bool
+    {
+        $cand = $this->job->d('scan')['cand'];
+        if (!$cand) {
+            return true;
+        }
+        $root = $this->shop()->root;
+        $lst  = $this->job->tmpDir() . '/files.lst';
+        $st   = &$this->job->d('usage', ['off' => 0, 'n' => 0, 'used' => [], 'keys' => [], 'needs' => []]);
+        if (!$st['keys']) {
+            $names = [];
+            foreach ($cand as $rel => $_) {
+                $names[strtolower(basename((string)$rel))] = false;
+            }
+            $fh = fopen($lst, 'rb');
+            while (($line = fgets($fh)) !== false) {
+                $rel = substr(rtrim($line, "\n"), 2);
+                $b   = strtolower(basename($rel));
+                if (isset($names[$b]) && !isset($cand[$rel])) {
+                    $names[$b] = true;                       // Dateiname kommt auch sonst vor -> Allerweltsname
+                }
+            }
+            fclose($fh);
+            foreach ($cand as $rel => $_) {
+                $st['keys'][$rel] = self::usageKey((string)$rel, (string)@file_get_contents("$root/$rel"), $names[strtolower(basename((string)$rel))]);
+            }
+            // installierte Zahlungs-/Versandmodule stehen nur mit Dateinamen in der Datenbank
+            $inst = self::words(preg_replace('/\.php\b/', '', implode(' ', $this->shop()->connect()->col("SELECT `value` FROM gx_configurations WHERE `key` LIKE '%\\_INSTALLED'"))));
+            foreach ($cand as $rel => $_) {
+                if (preg_match(self::AUTO_LOADED, (string)$rel)) {
+                    $st['used'][$rel] = 'kann automatisch oder von außen aufgerufen werden';
+                }
+                if (isset($inst[explode('.', strtolower(basename((string)$rel)))[0]])) {
+                    $st['used'][$rel] = 'installiertes Modul (Datenbank)';
+                }
+            }
+        }
+        $byWord = [];
+        foreach ($st['keys'] as $rel => $k) {
+            foreach ($k[0] as $w) {
+                $byWord[$w][] = (string)$rel;
+            }
+        }
+        $fh = fopen($lst, 'rb');
+        fseek($fh, $st['off']);
+        $total = max(1, (int)($this->job->d('walk')['count'] ?? 1));
+        while (($line = fgets($fh)) !== false) {
+            $st['off'] += strlen($line);
+            $st['n']++;
+            $rel = substr(rtrim($line, "\n"), 2);
+            if ($line[0] === 'f' && !isset($cand[$rel]) && preg_match('/\.(php\d?|phtml|inc|html?|tpl|js|json|xml|ya?ml|ini|htaccess)$/i', $rel)
+                && !self::startsWithAny($rel, self::GAMBIO_WORK) && strncmp($rel, 'GXModules/KeinFabi/GXToolbox/', 29) !== 0) {
+                foreach (self::mentions((string)@file_get_contents("$root/$rel"), $st['keys'], $byWord) as $c) {
+                    $st['used'] += [$c => $rel];
+                }
+            }
+            if (microtime(true) >= $deadline) {
+                fclose($fh);
+                $this->job->phase('Prüfe, ob alte Dateien noch benutzt werden …', 95 + 4 * min(1, $st['n'] / $total));
+                return false;
+            }
+        }
+        fclose($fh);
+
+        // welche anderen alten Dateien braucht/zieht jede alte Datei mit?
+        $mods = $cls = [];
+        foreach ($st['keys'] as $rel => $k) {
+            if (preg_match('#^(.*?/Modules/[^/]+)/#', (string)$rel, $m)) {
+                $mods[$m[1]][] = (string)$rel;                // Modulordner: nur als Ganzes
+            }
+            $cls[(string)$rel] = $k[0][0];
+        }
+        foreach ($cand as $rel => $_) {
+            $rel  = (string)$rel;
+            $with = self::mentions((string)@file_get_contents("$root/$rel"), $st['keys'], $byWord);
+            if (preg_match('#^(.*?/Modules/[^/]+)/#', $rel, $m)) {
+                $with = array_merge($with, $mods[$m[1]]);
+            }
+            if (strlen($cls[$rel]) >= 8) {
+                foreach ($cls as $o => $name) {               // Namensregel: FooModule -> FooModuleController
+                    if (strncmp($name, $cls[$rel], strlen($cls[$rel])) === 0) {
+                        $with[] = $o;
+                    }
+                }
+            }
+            $st['needs'][$rel] = array_values(array_diff(array_unique($with), [$rel]));
+        }
+        $todo = array_keys($st['used']);
+        while ($todo) {
+            $rel = (string)array_pop($todo);
+            foreach ($st['needs'][$rel] as $o) {
+                if (!isset($st['used'][$o])) {
+                    $st['used'][$o] = 'gehört zu ' . $rel;
+                    $todo[]         = $o;
+                }
+            }
+        }
+        return true;
     }
 
     private function pattern(string $abs, string $rel, array &$st): void
@@ -271,18 +441,27 @@ final class Integrity
         $lv = 'ok';
         if ($s['suspicious'] || $s['upload']) {
             $lv = 'error';
-        } elseif ($s['modified'] || $s['unknown']) {
+        } elseif ($s['modified'] || $s['unknown'] || $s['outdated']) {
             $lv = 'warn';
+        }
+        $u    = (array)$this->job->d('usage', []);
+        $left = $keep = [];
+        foreach ($s['cand'] as $rel => $c) {
+            if (isset($u['used'][$rel])) {
+                $keep[] = ['file' => $rel, 'why' => $u['used'][$rel]];
+            } else {
+                $left[$rel] = ['code' => $c, 'needs' => $u['needs'][$rel]];
+            }
         }
         $r = ['when' => date('d.m.Y H:i'), 'ts' => time(), 'version' => $this->job->d('version'), 'hasRef' => $this->job->d('hasRef'),
               'level' => $lv, 'checked' => $s['checked'], 'legacy' => $s['legacy'], 'cosmetic' => $s['cosmetic'], 'files' => (int)($this->job->d('walk')['count'] ?? 0),
               'suspicious' => $s['suspicious'], 'upload' => $s['upload'], 'modified' => $s['modified'], 'unknown' => $s['unknown'],
-              'recent' => $s['recent']];
+              'recent' => $s['recent'], 'outdated' => $s['outdated'], 'leftover' => $left, 'leftoverUsed' => $keep];
         Util::writeJson(self::resultFile($this->job->storage), $r);
         $this->job->log(sprintf('Ergebnis: %d verdächtig, %d PHP in Upload-Ordnern, %d veränderte Kerndateien, %d fremde PHP-Dateien, %d kürzlich geändert'
-                                . ' (harmlos: %d Originale älterer Versionen, %d nur Kommentare/Zeilenenden anders).',
+                                . ' (dazu %d Überbleibsel älterer Versionen, davon %d entfernbar; %d benötigte Dateien in alter Fassung; %d nur Kommentare/Zeilenenden anders).',
                                 count($s['suspicious']), count($s['upload']), count($s['modified']), count($s['unknown']), count($s['recent']),
-                                $s['legacy'], $s['cosmetic']));
+                                $s['legacy'], count($left), count($s['outdated']), $s['cosmetic']));
         $this->job->s['result']['integrity'] = $lv;
         return true;
     }

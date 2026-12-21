@@ -341,14 +341,24 @@
         const list = (title, arr, fmt, hint) => arr && arr.length ? `<details style="margin-top:6px"><summary><b>${esc(title)}</b> (${arr.length}${arr.length >= 2000 ? '+' : ''})</summary>
             ${hint ? `<div class="gxtb-muted" style="margin:4px 0">${hint}</div>` : ''}
             <pre style="max-height:260px;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd">${esc(fmt ? arr.map(fmt).join('\n') : grouped(arr))}</pre></details>` : '';
+        const left = ig && ig.leftover ? Object.keys(ig.leftover) : [];
+        const sets = (r.leftoverSets || []).map(x => `<div class="gxtb-msg info">Aufgehoben am ${esc(x.date)}: ${x.count} entfernte alte Gambio-Dateien.
+              <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="left-undo" data-id="${esc(x.id)}">Zurücklegen</button>
+              <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="left-purge" data-id="${esc(x.id)}">Endgültig löschen</button></div>`).join('');
         let igHtml = '<div class="gxtb-muted">Noch nicht durchgeführt.</div>';
         if (ig) {
             const lv = {ok: ['ok', 'Keine Auffälligkeiten gefunden.'], warn: ['warn', 'Es gibt Abweichungen – bitte ansehen (oft harmlose Anpassungen).'],
                         error: ['err', 'Verdächtige Funde! Bitte sofort ansehen – im Zweifel einen Fachmann fragen.']}[ig.level];
             igHtml = `<div class="gxtb-msg ${lv[0]}"><b>${esc(lv[1])}</b> Geprüft am ${esc(ig.when)} · ${ig.files} Dateien
               ${ig.hasRef ? `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen` : `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`}
-              ${ig.legacy ? `<br><span class="gxtb-muted">✔ ${ig.legacy} Dateien sind unveränderte Originale älterer Gambio-Versionen (bei Updates liegen geblieben – harmlos).</span>` : ''}
+              ${ig.legacy ? `<br><span class="gxtb-muted">✔ ${ig.legacy} Dateien sind unveränderte Originale älterer Gambio-Versionen (kein Einbruch).${ig.leftover ? '' : ' Zum Entfernen den Sicherheits-Check bitte einmal neu starten.'}</span>` : ''}
               ${ig.cosmetic ? `<br><span class="gxtb-muted">✔ ${ig.cosmetic} Dateien unterscheiden sich nur in Kommentaren/Zeilenenden – harmlos.</span>` : ''}</div>
+              ${left.length ? `<div class="gxtb-msg info"><b>🧹 ${left.length} Überbleibsel älterer Gambio-Versionen können weg.</b>
+                Gambio ${esc(ig.version)} enthält sie nicht mehr, und kein Code im Shop erwähnt sie noch. Sie werden nur verschoben und lassen sich zurückholen.
+                ${list('Dateien ansehen', left, x => x)}
+                <button type="button" class="btn btn-primary btn-sm" data-act="left-remove" style="margin-top:8px">${left.length} Dateien entfernen</button></div>` : ''}
+              ${list('Überbleibsel, die besser bleiben', ig.leftoverUsed, x => x.file + '   ← ' + x.why, 'Alte Gambio-Dateien, die noch benutzt werden könnten. Rechts steht der Grund, z.B. welche Datei sie erwähnt.')}
+              ${list('Gambio-Dateien in alter Fassung', ig.outdated, null, 'Nicht löschen: Gambio braucht diese Dateien, es liegt aber noch die Fassung einer älteren Version da. Vermutlich wurden sie bei einem Update nicht überschrieben (z.B. fehlende Schreibrechte). Abhilfe: diese Dateien aus dem Paket deiner Gambio-Version neu hochladen.')}
               ${list('Verdächtiger Code', ig.suspicious, x => x.file + '   ← ' + x.why, 'Bitte ansehen: Solcher Code ist typisch für Hintertüren. Manche Module nutzen ihn aber auch harmlos – im Zweifel den Modul-Hersteller oder einen Fachmann fragen.')}
               ${list('PHP-Dateien in Upload-Ordnern', ig.upload, null, 'In Bilder-/Upload-Ordnern haben PHP-Dateien nichts zu suchen – typischer Ort für eingeschleuste Dateien.')}
               ${list('Veränderte Gambio-Dateien', ig.modified, null, 'Code weicht vom Original ab. Häufig gewollte Anpassungen (z.B. von einer Agentur) – unbekannte Änderungen ansehen.')}
@@ -363,6 +373,7 @@
             <p class="gxtb-muted">Sucht nach typischen Spuren eines Einbruchs: veränderte Gambio-Dateien (Vergleich mit den Original-Prüfsummen), PHP-Dateien in Bilder-/Upload-Ordnern,
               verdächtigen Code (z.B. Web-Shells) und kürzlich geänderte PHP-Dateien. Ändert nichts. Dauert je nach Shop 1–5 Minuten.</p>
             ${igHtml}
+            ${sets}
             <div class="gxtb-actions"><button type="button" class="btn btn-primary" data-act="integrity">Sicherheits-Check starten</button></div></div>
           <p class="gxtb-muted" style="margin-top:14px">Aufräumen (Cache, alte Protokolle, Reste) findest du jetzt unter <a href="#" data-goto="extras">Zusatzfunktionen</a>.</p>`;
     }
@@ -1006,6 +1017,17 @@
                 try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); }
                 t.textContent = '✔ Kopiert';
                 setTimeout(() => { t.textContent = 'In die Zwischenablage kopieren'; }, 2000);
+                break;
+            }
+            case 'left-remove':
+            case 'left-undo':
+            case 'left-purge': {
+                const op = act.slice(5);
+                if (!confirm({remove: 'Überbleibsel jetzt entfernen?\n\nDie Dateien werden nur verschoben. Danach wird der Shop getestet; bei einem Fehler kommen sie automatisch zurück.',
+                              undo: 'Diese Dateien wieder in den Shop zurücklegen?', purge: 'Aufgehobene Dateien endgültig löschen?\n\nDas lässt sich nicht rückgängig machen.'}[op])) return;
+                t.disabled = true;
+                try { alert((await api('leftovers', {op, id: t.dataset.id || ''})).message); } catch (e) { alert(e.message); }
+                await loadHealth();
                 break;
             }
             case 'cleanup-scan':

@@ -27,6 +27,7 @@ use GXModules\KeinFabi\GXToolbox\Engine\Integrity;
 use GXModules\KeinFabi\GXToolbox\Engine\Cleanup;
 use GXModules\KeinFabi\GXToolbox\Engine\Extras;
 use GXModules\KeinFabi\GXToolbox\Engine\Cron;
+use GXModules\KeinFabi\GXToolbox\Engine\Leftovers;
 use GXModules\KeinFabi\GXToolbox\Engine\ToolboxException;
 use GXModules\KeinFabi\GXToolbox\Engine\Util;
 
@@ -549,12 +550,33 @@ class Api extends AdminModuleAction
     private function doHealth(array $in): array
     {
         $st = self::storage();
-        return ['health' => Health::run($st, new Shop(self::shopRoot())), 'integrity' => Integrity::last($st)];
+        return ['health' => Health::run($st, new Shop(self::shopRoot())), 'integrity' => Integrity::last($st),
+                'leftoverSets' => Leftovers::sets($st)];
     }
 
     private function doIntegrityStart(array $in): array
     {
         return $this->newJob('integrity', ['shopRoot' => self::shopRoot()]);
+    }
+
+    private function doLeftovers(array $in): array
+    {
+        $st = self::storage();
+        $op = (string)($in['op'] ?? '');
+        if ($op !== 'purge' && Job::running($st)) {
+            throw new ToolboxException('Es läuft gerade ein Auftrag (z.B. ein Backup) – bitte danach noch einmal.');
+        }
+        @set_time_limit(300);
+        $id = (string)($in['id'] ?? '');
+        switch ($op) {
+            case 'remove':
+                return ['message' => Leftovers::remove($st, new Shop(self::shopRoot()))];
+            case 'undo':
+                return ['message' => Leftovers::undo($st, new Shop(self::shopRoot()), $id)];
+            case 'purge':
+                return ['message' => Leftovers::purge($st, $id)];
+        }
+        throw new ToolboxException('Unbekannte Aktion.');
     }
 
     private function doCleanupScan(array $in): array
