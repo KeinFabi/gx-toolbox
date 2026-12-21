@@ -32,5 +32,5 @@ jobs:
             git archive --format=zip -o "$zip" "$tag" ANLEITUNG.md GXModules
             { echo "**Version vom $date Uhr**"; echo; git tag -l "$tag" --format='%(contents:body)'; } > notes.md
             latest=false; [ "$tag" = "$newest" ] && latest=true
-            gh release create "$tag" "$zip" --verify-tag --title "GX-Toolbox $version ($date Uhr)" --notes-file notes.md --latest=$latest
+            gh release create "$tag" "$zip" --verify-tag --title "GX-Toolbox $version" --notes-file notes.md --latest=$latest
           done
