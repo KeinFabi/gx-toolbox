@@ -17,7 +17,8 @@ final class Job
     private $lock;
 
     private const TYPES = ['backup' => BackupJob::class, 'restore' => RestoreJob::class, 'testshop' => TestshopJob::class,
-                             'fetch' => UpdateFetchJob::class, 'update' => UpdateJob::class];
+                             'fetch' => UpdateFetchJob::class, 'update' => UpdateJob::class,
+                             'offsite' => OffsiteJob::class, 'integrity' => Integrity::class];
 
     private function __construct(Storage $storage, array $state)
     {

@@ -46,6 +46,9 @@ class BackupJob
         if (!empty($params['auto'])) {
             $s[] = 'prune';
         }
+        if (!empty($params['offsite'])) {
+            $s[] = 'offsite';
+        }
         return $s;
     }
 
@@ -259,10 +262,33 @@ class BackupJob
         return true;
     }
 
+    /** nach automatischen Backups: zusätzlich extern speichern (Fehler dort machen das Backup nicht ungültig) */
+    public function stepOffsite(float $deadline): bool
+    {
+        $o = new OffsiteJob($this->job, $this->p . 'os_', ['mode' => 'put', 'name' => basename($this->dir()),
+                                                            'shopRoot' => $this->params['shopRoot']]);
+        try {
+            if (!$this->d('os_uploaded', false)) {
+                if (!$o->stepUpload($deadline)) {
+                    $this->job->phase('Speichere extern …', $this->prog(0.98));
+                    return false;
+                }
+                $this->d('os_uploaded', true);
+            }
+            $o->stepPrune($deadline);
+        } catch (\Throwable $e) {
+            $this->job->log('WARNUNG: Extern speichern fehlgeschlagen: ' . $e->getMessage());
+            $this->d('os_error', $e->getMessage());
+        }
+        return true;
+    }
+
     public function onDone(): void
     {
         if (!empty($this->params['auto'])) {
-            Backups::setStatus($this->job->storage->backupDir($this->shop()), 'OK', basename($this->dir()));
+            $osErr = (string)$this->d('os_error', '');
+            Backups::setStatus($this->job->storage->backupDir($this->shop()), $osErr !== '' ? 'WARNUNG' : 'OK',
+                               $osErr !== '' ? 'Backup in Ordnung, aber extern speichern fehlgeschlagen: ' . $osErr : basename($this->dir()));
         }
     }
 

@@ -1,0 +1,20 @@
+GX-Toolbox by KeinFabi
+Copyright (C) 2026 KeinFabi
+
+This program is free software; you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation; either version 2 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+
+---------------------------------------------------------------------------------------------------
+Deutsch (Hinweis, rechtlich maßgeblich ist der englische Lizenztext):
+Die GX-Toolbox wird kostenlos und ohne Gewährleistung zur Verfügung gestellt. Für Schäden haftet der
+Autor nur bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit
+und nach dem Produkthaftungsgesetz. Bitte Updates und Wiederherstellungen zuerst in einem Testshop
+ausprobieren und immer aktuelle Backups an einem zweiten Ort aufbewahren.
+
+„Gambio“ ist eine Marke der Gambio GmbH. Die GX-Toolbox ist ein unabhängiges Zusatzmodul und kein
+Produkt der Gambio GmbH.

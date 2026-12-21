@@ -55,6 +55,7 @@ final class SelfUpdate
         if (empty($st->settings()['selfUpdate']['auto'])) {
             return null;
         }
+        self::configure($st);
         $sf    = self::dir($st) . '/auto.json';
         $state = (array)Util::json($sf, []);
         if (!$force && time() - (int)($state['lastCheck'] ?? 0) < self::AUTO_EVERY) {
@@ -126,10 +127,50 @@ final class SelfUpdate
         return [$code, (string)$body];
     }
 
-    /** Was liegt auf dem Update-Server? */
+    /** Kanal (stable/beta) und anonyme Versionsangaben – werden aus den Einstellungen übernommen */
+    private static array $opt = ['channel' => 'stable', 'stats' => true, 'v' => '', 'gx' => ''];
+
+    public static function configure(Storage $st): void
+    {
+        $s = (array)($st->settings()['selfUpdate'] ?? []);
+        $gx = '';
+        try {
+            $gx = preg_match('/(\d+\.\d+)/', (new Shop($st->shopRoot))->version(), $m) ? $m[1] : '';
+        } catch (\Throwable $e) {
+        }
+        self::$opt = ['channel' => ($s['channel'] ?? 'stable') === 'beta' ? 'beta' : 'stable', 'stats' => ($s['stats'] ?? true) !== false,
+                      'v' => self::installedVersion($st), 'gx' => $gx];
+    }
+
+    public static function channel(): string
+    {
+        return self::$opt['channel'];
+    }
+
+    /**
+     * Was liegt auf dem Update-Server? Im Beta-Kanal gilt die neuere Version aus beta.json und latest.json.
+     * Anonyme Angaben (nur wenn erlaubt): Modul-Version, Kanal, Gambio- und PHP-Hauptversion – keine Shop-Adresse, keine Kennung.
+     */
     public static function feed(): array
     {
-        [$code, $body] = self::get(self::FEED, 15);
+        $q = self::$opt['stats'] ? '?' . http_build_query(['v' => self::$opt['v'], 'ch' => self::$opt['channel'], 'gx' => self::$opt['gx'],
+                                                           'php' => PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION]) : '';
+        $f = self::feedFile(self::FEED . $q);
+        if (self::$opt['channel'] === 'beta') {
+            try {
+                $b = self::feedFile(dirname(self::FEED) . '/beta.json' . $q);
+                if (version_compare($b['version'], $f['version'], '>')) {
+                    $f = $b + ['beta' => true];
+                }
+            } catch (ToolboxException $e) {
+            }
+        }
+        return $f;
+    }
+
+    private static function feedFile(string $url): array
+    {
+        [$code, $body] = self::get($url, 15);
         $j = json_decode($body, true);
         if ($code !== 200 || !is_array($j) || !preg_match('/^\d+\.\d+\.\d+$/', (string)($j['version'] ?? ''))
             || !preg_match('/^gx-toolbox-modul-\d+\.\d+\.\d+\.zip$/', (string)($j['file'] ?? ''))
@@ -144,7 +185,8 @@ final class SelfUpdate
         $f = self::feed();
         return ['current' => $current, 'latest' => $f['version'], 'newer' => version_compare($f['version'], $current, '>'),
                 'date' => (string)($f['date'] ?? ''), 'notes' => array_values(array_map('strval', (array)($f['notes'] ?? []))),
-                'minPhp' => (string)($f['minPhp'] ?? ''), 'size' => Util::hsize((float)($f['size'] ?? 0))];
+                'minPhp' => (string)($f['minPhp'] ?? ''), 'size' => Util::hsize((float)($f['size'] ?? 0)), 'beta' => !empty($f['beta']),
+                'donate' => preg_match('#^https://[^\s"<>]+$#', (string)($f['donate'] ?? '')) ? (string)$f['donate'] : ''];
     }
 
     public static function verify(string $data, string $sha256, string $sigB64): void
@@ -165,6 +207,7 @@ final class SelfUpdate
     /** Neue Version vom Server holen, prüfen und installieren */
     public static function updateFromServer(Storage $st, string $current): array
     {
+        self::configure($st);
         $f = self::feed();
         if (!version_compare($f['version'], $current, '>')) {
             throw new ToolboxException("Version $current ist bereits aktuell.");

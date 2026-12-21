@@ -8,6 +8,7 @@
     let lastCheck = null;     // letzte Testshop-Prüfung
     let upd = null, updLoaded = false;   // Gambio-Update
     let selfLoaded = false;              // GX-Toolbox aktualisieren
+    let healthLoaded = false;            // Zustand & Sicherheit
 
     // ---------- Helfer ----------
     const $ = (sel, el = root) => el.querySelector(sel);
@@ -164,7 +165,7 @@
         if (tabBtn) tabBtn.innerHTML = 'GX-Toolbox aktualisieren' + (c && c.newer ? ' <span class="gxtb-badge bad">neu</span>' : '');
         let top;
         if (!c) top = `<div class="gxtb-msg warn">Update-Server nicht erreichbar: ${esc(s.checkError || '')}<br>Du kannst eine neue Version auch unten als ZIP hochladen.</div>`;
-        else if (c.newer) top = `<div class="gxtb-msg info"><b>Neue Version ${esc(c.latest)}</b>${c.date ? ' vom ' + esc(c.date) : ''} verfügbar (installiert: ${esc(s.current)}).
+        else if (c.newer) top = `<div class="gxtb-msg info"><b>Neue ${c.beta ? 'Beta-' : ''}Version ${esc(c.latest)}</b>${c.date ? ' vom ' + esc(c.date) : ''} verfügbar (installiert: ${esc(s.current)}).
               ${c.notes.length ? '<ul>' + c.notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}
               ${s.skipped === c.latest ? '<div class="gxtb-muted">Diese Version hast du per Rollback verlassen – sie wird nicht automatisch wieder installiert.</div>' : ''}
               <button type="button" class="btn btn-primary btn-sm" data-act="self-update">Jetzt auf ${esc(c.latest)} aktualisieren</button></div>`;
@@ -191,6 +192,14 @@
                 Zuletzt nachgesehen: ${esc(when(s.lastAutoCheck))}.
                 ${s.auto && !s.cronOk ? '<br><b>Hinweis:</b> Die zeitgesteuerte Aufgabe lief in den letzten Stunden nicht – dann wird nur beim Öffnen der Toolbox aktualisiert (siehe Reiter „Automatische Backups“ → Cronjob).' : ''}</span></span>
             </label></div>
+          <div class="gxtb-card"><h4>Update-Kanal &amp; Datenschutz</h4>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
+              <input type="checkbox" data-act="self-beta" ${s.channel === 'beta' ? 'checked' : ''} style="margin-top:4px">
+              <span><b>Beta-Versionen erhalten</b><br><span class="gxtb-muted">Neue Funktionen früher – zum Ausprobieren, am besten im Testshop. Für den Live-Shop: aus lassen.</span></span></label>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;margin-top:8px">
+              <input type="checkbox" data-act="self-stats" ${s.stats ? 'checked' : ''} style="margin-top:4px">
+              <span><b>Anonyme Versionsangaben mitsenden</b><br><span class="gxtb-muted">Beim Nachsehen nach Updates werden nur die Versionsnummern von GX-Toolbox, Gambio und PHP übertragen –
+                keine Shop-Adresse, keine Kennung. Hilft zu entscheiden, welche Versionen weiter unterstützt werden.</span></span></label></div>
           <div class="gxtb-card"><h4>Zurück zu einer früheren Version (Rollback)</h4>
             <div class="gxtb-muted" style="margin-bottom:6px">Die letzten 3 Versionen werden bei jeder Aktualisierung gesichert. Nach einem Rollback wird die verlassene Version nicht automatisch wieder installiert.</div>
             ${backups}</div>
@@ -198,7 +207,13 @@
             <div class="gxtb-muted" style="margin-bottom:6px">Für den Fall, dass der Update-Server nicht erreichbar ist. Die ZIP-Datei der GX-Toolbox auswählen.</div>
             <input type="file" name="selfZip" accept=".zip" style="display:inline-block">
             <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="self-upload">Installieren</button></div>
-          <div class="gxtb-card"><h4>Verlauf</h4>${hist}</div>`;
+          <div class="gxtb-card"><h4>Verlauf</h4>${hist}</div>
+          <div class="gxtb-card"><h4>Über die GX-Toolbox</h4>
+            <p>Kostenlos und quelloffen (Lizenz GPL-2.0-or-later) von KeinFabi. Kein offizielles Produkt der Gambio GmbH.</p>
+            <p class="gxtb-muted">Die Nutzung erfolgt auf eigene Verantwortung und ohne Gewährleistung, soweit gesetzlich zulässig.
+              Bitte Updates und Wiederherstellungen zuerst im Testshop ausprobieren und immer ein aktuelles Backup haben.</p>
+            ${c && c.donate ? `<a class="btn btn-outline-secondary btn-default btn-sm" href="${esc(c.donate)}" target="_blank" rel="noopener">☕ Projekt unterstützen</a>
+              <span class="gxtb-muted">Freiwillig – die Toolbox bleibt kostenlos.</span>` : ''}</div>`;
     }
 
     async function selfRun(t, action, data, question) {
@@ -230,6 +245,7 @@
               ${b.hasDb ? `<a class="btn btn-outline-secondary btn-default" href="${cfg.downloadUrl}?name=${encodeURIComponent(b.name)}&file=datenbank.sql.gz&csrf=${cfg.csrf}">⬇ DB</a>` : ''}
               ${b.hasFiles ? `<a class="btn btn-outline-secondary btn-default" href="${cfg.downloadUrl}?name=${encodeURIComponent(b.name)}&file=dateien.tar.gz&csrf=${cfg.csrf}">⬇ Dateien</a>` : ''}
               ${b.complete ? '<button type="button" class="btn btn-warning" data-act="restore">Wiederherstellen</button>' : ''}
+              ${b.complete && ov.remote.type ? '<button type="button" class="btn btn-outline-secondary btn-default" data-act="offsite-put" title="Auf den externen Speicher kopieren">☁ extern</button>' : ''}
               <button type="button" class="btn btn-outline-secondary btn-default" data-act="delete" title="Löschen">🗑</button>
             </td>
           </tr>`).join('');
@@ -242,7 +258,124 @@
           <div class="gxtb-restore-slot"></div>
           ${ov.backups.length ? `<table class="gxtb-table"><thead><tr><th>Datum</th><th>Inhalt</th><th>Anlass</th><th>Größe</th><th>Gambio</th><th>Prüfung</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
                               : '<div class="gxtb-msg info">Noch keine Backups vorhanden.</div>'}
-          <p class="gxtb-muted" style="margin-top:10px">Ordner: <code>${esc(ov.storage.backupDir)}</code> · frei: ${esc(ov.storage.free)}</p>`;
+          <p class="gxtb-muted" style="margin-top:10px">Ordner: <code>${esc(ov.storage.backupDir)}</code> · frei: ${esc(ov.storage.free)}</p>
+          <div class="gxtb-remote"></div>`;
+        loadRemote();
+    }
+
+    // ---------- Externer Speicher ----------
+    async function loadRemote() {
+        const box = $('.gxtb-remote', pane('backups'));
+        if (!box) return;
+        let r;
+        try { r = await api('remoteInfo'); } catch (e) { box.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; return; }
+        const c = r.remote, opt = Object.entries(r.types).filter(([k]) => k !== 'sftp' || r.sftp)
+            .map(([k, v]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
+        box.innerHTML = `<div class="gxtb-card" style="margin-top:18px"><h4>☁ Externer Speicher</h4>
+          <p class="gxtb-muted">Fällt der Server aus, sind Backups auf demselben Server mit weg. Hier richtest du einen zweiten Speicherort ein –
+            z.B. eine Hetzner Storage Box, Nextcloud, einen FTP-Server oder S3-Speicher. Große Backups werden in Teilen übertragen.</p>
+          <div class="gxtb-form gxtb-rform">
+            <label class="l">Art</label><select class="form-control" name="r_type"><option value="">– aus –</option>${opt}</select>
+            <label class="l r-x r-webdav r-ftp r-sftp">Adresse</label><div class="r-x r-webdav r-ftp r-sftp"><input class="form-control" name="r_url" value="${esc(c.url)}" placeholder="https://u12345.your-storagebox.de bzw. ftp.example.com">
+              <small class="r-x r-webdav">Nextcloud: https://cloud.example.de/remote.php/dav/files/BENUTZER · Storage Box: https://uXXXXX.your-storagebox.de</small></div>
+            <label class="l r-x r-s3">Endpoint</label><div class="r-x r-s3"><input class="form-control" name="r_endpoint" value="${esc(c.endpoint)}" placeholder="https://fsn1.your-objectstorage.com">
+              <small>Leer lassen für Amazon AWS (dann Region angeben).</small></div>
+            <label class="l r-x r-s3">Bucket / Region</label><div class="r-x r-s3" style="display:flex;gap:8px;max-width:520px"><input class="form-control" name="r_bucket" value="${esc(c.bucket)}" placeholder="Bucket">
+              <input class="form-control" name="r_region" value="${esc(c.region)}" placeholder="Region, z.B. fsn1 / eu-central-1"></div>
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3"><span class="r-x r-webdav r-ftp r-sftp">Benutzer</span><span class="r-x r-s3">Access Key</span></label>
+              <input class="form-control r-x r-webdav r-ftp r-sftp r-s3" name="r_user" value="${esc(c.user)}" autocomplete="off">
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3"><span class="r-x r-webdav r-ftp r-sftp">Passwort</span><span class="r-x r-s3">Secret Key</span></label>
+              <input class="form-control r-x r-webdav r-ftp r-sftp r-s3" type="password" name="r_pass" value="${esc(c.pass)}" autocomplete="new-password">
+            <label class="l r-x r-ftp">Verschlüsselte Verbindung</label><label class="gxtb-check r-x r-ftp"><input type="checkbox" name="r_tls" ${c.tls ? 'checked' : ''}> FTPS (TLS) verwenden – empfohlen</label>
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3">Zielordner</label><input class="form-control r-x r-webdav r-ftp r-sftp r-s3" name="r_path" value="${esc(c.path)}">
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3">Verschlüsseln</label><div class="r-x r-webdav r-ftp r-sftp r-s3">
+              <label class="gxtb-check"><input type="checkbox" name="r_encrypt" ${c.encrypt ? 'checked' : ''}> Backups vor dem Hochladen verschlüsseln (empfohlen – sie enthalten Kundendaten)</label>
+              <input class="form-control" type="password" name="r_passphrase" value="${esc(c.passphrase)}" placeholder="Passphrase (mind. 12 Zeichen)" autocomplete="new-password" style="max-width:360px;margin-top:4px">
+              <small><b>Unbedingt notieren!</b> Ohne Passphrase lassen sich die externen Backups nicht mehr öffnen – auch nicht von uns.</small></div>
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3">Automatisch</label><div class="r-x r-webdav r-ftp r-sftp r-s3">
+              <label class="gxtb-check"><input type="checkbox" name="r_auto" ${c.auto ? 'checked' : ''}> Automatische Backups zusätzlich extern speichern</label>
+              <select class="form-control" name="r_autoWhat" style="max-width:360px;margin-top:4px"><option value="voll" ${c.autoWhat !== 'alle' ? 'selected' : ''}>nur Komplett-Backups (täglich)</option><option value="alle" ${c.autoWhat === 'alle' ? 'selected' : ''}>alle (auch die Datenbank-Backups alle paar Stunden)</option></select></div>
+            <label class="l r-x r-webdav r-ftp r-sftp r-s3">Extern behalten</label><div class="r-x r-webdav r-ftp r-sftp r-s3"><input class="form-control" type="number" min="1" max="365" name="r_keep" value="${esc(String(c.keep || 7))}" style="max-width:100px;display:inline-block"> neueste Backups</div>
+          </div>
+          <div class="gxtb-actions"><button type="button" class="btn btn-outline-secondary btn-default" data-act="remote-test">Verbindung testen</button>
+            <button type="button" class="btn btn-primary" data-act="remote-save">Speichern</button></div>
+          <div class="gxtb-remote-msg"></div>
+          <div class="gxtb-remote-list"></div></div>`;
+        const sel = $('select[name=r_type]', box), sync = () => $$('.r-x', box).forEach(el => { el.hidden = !el.classList.contains('r-' + sel.value); });
+        sel.addEventListener('change', sync); sync();
+        if (c.type) loadRemoteList();
+    }
+
+    function remoteForm() {
+        const box = $('.gxtb-remote', pane('backups')), v = n => $(`[name=r_${n}]`, box);
+        const o = {};
+        ['type', 'url', 'endpoint', 'bucket', 'region', 'user', 'pass', 'path', 'passphrase', 'keep', 'autoWhat'].forEach(k => { o[k] = v(k).value; });
+        ['tls', 'encrypt', 'auto'].forEach(k => { o[k] = v(k).checked; });
+        return {remote: o};
+    }
+
+    async function loadRemoteList() {
+        const el = $('.gxtb-remote-list', pane('backups'));
+        if (!el) return;
+        el.innerHTML = '<div class="gxtb-muted">Lade Liste vom externen Speicher …</div>';
+        try {
+            const l = (await api('remoteList')).list;
+            el.innerHTML = `<h4 style="margin-top:14px">Extern gespeichert (${l.length})</h4>` + (l.length ? `<table class="gxtb-table"><tbody>${l.map(b => `
+              <tr data-rname="${esc(b.name)}"><td>${esc(b.name)}</td><td>${b.local ? '<span class="gxtb-badge auto">auch hier vorhanden</span>' : '<span class="gxtb-muted">nur extern</span>'}</td>
+                <td class="act">${b.local ? '' : '<button type="button" class="btn btn-outline-secondary btn-default" data-act="offsite-get">Zurückholen</button>'}
+                <button type="button" class="btn btn-outline-secondary btn-default" data-act="remote-del" title="Extern löschen">🗑</button></td></tr>`).join('')}</tbody></table>`
+              : '<div class="gxtb-muted">Noch nichts extern gespeichert.</div>');
+        } catch (e) { el.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; }
+    }
+
+    // ---------- Zustand & Sicherheit ----------
+    async function loadHealth() {
+        healthLoaded = true;
+        const p = pane('health');
+        p.innerHTML = '<div class="gxtb-loading">Prüfe …</div>';
+        let r;
+        try { r = await api('health'); } catch (e) { p.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; return; }
+        const h = r.health, ig = r.integrity, ic = {ok: '✔', info: 'i', warn: '!', error: '✖'};
+        const rows = h.items.map(i => `<tr><td style="width:34px"><div class="gxtb-dot ${i.level === 'info' ? 'ok' : i.level}" style="width:24px;height:24px;font-size:13px">${ic[i.level]}</div></td>
+            <td style="width:190px"><b>${esc(i.label)}</b></td><td>${esc(i.text)}${i.hint ? `<div class="gxtb-muted">${esc(i.hint)}</div>` : ''}</td></tr>`).join('');
+        const list = (title, arr, fmt) => arr && arr.length ? `<details style="margin-top:6px"><summary><b>${esc(title)}</b> (${arr.length})</summary>
+            <pre style="max-height:220px;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd">${esc(arr.map(fmt || (x => x)).join('\n'))}</pre></details>` : '';
+        let igHtml = '<div class="gxtb-muted">Noch nicht durchgeführt.</div>';
+        if (ig) {
+            const lv = {ok: ['ok', 'Keine Auffälligkeiten gefunden.'], warn: ['warn', 'Es gibt Abweichungen – bitte ansehen (oft harmlose Anpassungen).'],
+                        error: ['err', 'Verdächtige Funde! Bitte sofort ansehen – im Zweifel einen Fachmann fragen.']}[ig.level];
+            igHtml = `<div class="gxtb-msg ${lv[0]}"><b>${esc(lv[1])}</b> Geprüft am ${esc(ig.when)} · ${ig.files} Dateien
+              ${ig.hasRef ? `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen` : `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`}</div>
+              ${list('Verdächtiger Code', ig.suspicious, x => x.file + '   ← ' + x.why)}
+              ${list('PHP-Dateien in Upload-Ordnern (gehören dort nicht hin)', ig.upload)}
+              ${list('Veränderte Gambio-Dateien', ig.modified)}
+              ${list('Fremde PHP-Dateien im Gambio-Kern', ig.unknown)}
+              ${list('In den letzten 7 Tagen geänderte PHP-Dateien', ig.recent)}`;
+        }
+        p.innerHTML = `
+          <div class="gxtb-actions"><button type="button" class="btn btn-outline-secondary btn-default" data-act="health-reload">Neu prüfen</button>
+            <span class="gxtb-muted">Stand ${esc(h.when)} · ${h.sum.error} Fehler · ${h.sum.warn} Warnungen</span></div>
+          <table class="gxtb-table"><tbody>${rows}</tbody></table>
+          <div class="gxtb-card" style="margin-top:18px"><h4>🛡 Sicherheits-Check</h4>
+            <p class="gxtb-muted">Sucht nach typischen Spuren eines Einbruchs: veränderte Gambio-Dateien (Vergleich mit den Original-Prüfsummen), PHP-Dateien in Bilder-/Upload-Ordnern,
+              verdächtigen Code (z.B. Web-Shells) und kürzlich geänderte PHP-Dateien. Ändert nichts. Dauert je nach Shop 1–5 Minuten.</p>
+            ${igHtml}
+            <div class="gxtb-actions"><button type="button" class="btn btn-primary" data-act="integrity">Sicherheits-Check starten</button></div></div>
+          <div class="gxtb-card" style="margin-top:18px"><h4>🧹 Aufräumen</h4>
+            <p class="gxtb-muted">Zeigt, was gefahrlos weg kann – gelöscht wird erst auf Knopfdruck.</p>
+            <div class="gxtb-cleanup"><button type="button" class="btn btn-outline-secondary btn-default" data-act="cleanup-scan">Nachsehen, was weg kann</button></div></div>`;
+    }
+
+    async function cleanupScan() {
+        const el = $('.gxtb-cleanup', pane('health'));
+        el.innerHTML = '<div class="gxtb-muted">Sehe nach …</div>';
+        try {
+            const items = (await api('cleanupScan')).items;
+            el.innerHTML = `<table class="gxtb-table"><tbody>${items.map(i => `<tr data-cid="${esc(i.id)}" ${i.js ? 'data-js="1"' : ''}>
+              <td><b>${esc(i.label)}</b><div class="gxtb-muted">${esc(i.desc)}</div></td>
+              <td style="white-space:nowrap">${esc(i.sizeText)}${i.count !== null ? (i.sizeText ? ' · ' : '') + i.count + ' Stück' : ''}</td>
+              <td class="act">${(i.count === 0 || i.size === 0) ? '<span class="gxtb-muted">nichts zu tun</span>' : '<button type="button" class="btn btn-outline-secondary btn-default" data-act="cleanup-run">Aufräumen</button>'}</td></tr>`).join('')}</tbody></table>`;
+        } catch (e) { el.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; }
     }
 
     function showRestore(name) {
@@ -326,6 +459,12 @@
           <p>Erstellt eine Kopie dieses Shops zum Testen von Updates und Modulen. Der Live-Shop bleibt dabei <b>online</b> und wird nur gelesen.
              Im Testshop werden Zahlungsarten, Gambio Hub, Shop-Key, Google Merchant Center / Google Ads / Analytics, Zeitgesteuerte Aufgaben und automatische E-Mails abgeschaltet.</p>
           ${existing}
+          ${ov.testshopSaved && !s.isTestshop ? `<div class="gxtb-card" style="margin-bottom:14px"><h4>🔄 Testshop auffrischen</h4>
+            ${ov.testshopSaved.exists ? `<p>Dein Testshop <a href="${esc(ov.testshopSaved.targetUrl)}/" target="_blank">${esc(ov.testshopSaved.targetUrl)}</a> wurde am ${esc(ov.testshopSaved.created)} erstellt.
+              Mit einem Klick wird er mit den gleichen Einstellungen neu aus dem Live-Shop erstellt (aktuelle Artikel, Bestellungen, Einstellungen).
+              Alles, was du im Testshop geändert hast, geht dabei verloren.</p>
+              <button type="button" class="btn btn-primary" data-act="ts-refresh">Testshop jetzt auffrischen</button>`
+              : `<p class="gxtb-muted">Der zuletzt erstellte Testshop (${esc(ov.testshopSaved.targetUrl)}) ist nicht mehr vorhanden. Unten neu erstellen.</p>`}</div>` : ''}
           <div class="gxtb-card"><div class="gxtb-form">
             <label class="l">Wo soll der Testshop liegen?</label>
             <div class="gxtb-modes">
@@ -419,6 +558,17 @@
           </div>`;
     }
 
+    function stagingCard(u) {
+        if (!u.package || (ov && ov.shop.isTestshop)) return '';
+        const tested = u.staging && u.staging.sha256 && u.package && u.staging.to === u.package.to;
+        if (!u.testshop) return `<div class="gxtb-msg warn" style="margin-top:12px">Noch kein Testshop vorhanden – empfohlen: erst im <a href="#" data-goto="testshop">Testshop</a> testen, dann live einspielen.</div>`;
+        return `<div class="gxtb-card" style="margin-top:12px"><h4>🧪 Erst im Testshop ausprobieren</h4>
+          ${tested ? `<div class="gxtb-msg ok">✔ v${esc(u.package.to)} wurde am ${esc(u.staging.date)} im Testshop eingespielt. Wenn dort alles läuft, oben im Live-Shop einspielen.</div>`
+                   : `<div class="gxtb-msg info">Spielt v${esc(u.package.to)} zuerst in deinen Testshop (<a href="${esc(u.testshop.targetUrl)}/" target="_blank">${esc(u.testshop.targetUrl)}</a>) ein. Der Live-Shop bleibt unberührt.</div>`}
+          <label class="gxtb-check"><input type="checkbox" name="tsRefreshFirst" checked> Testshop vorher auffrischen (empfohlen – dann testest du mit dem aktuellen Stand)</label>
+          <div class="gxtb-actions"><button type="button" class="btn btn-${tested ? 'outline-secondary btn-default' : 'primary'}" data-act="upd-start-test">Im Testshop einspielen</button></div></div>`;
+    }
+
     function renderUpdate(u) {
         upd = u;
         const p = pane('update'), pk = u.package, c = u.check;
@@ -471,6 +621,7 @@
               <div class="full gxtb-actions"><button type="button" class="btn btn-danger" data-act="upd-start" ${c && c.errors.length ? 'disabled' : ''}>Update auf v${esc(pk.to)} jetzt installieren</button></div>
             </div>
           </div>` : ''}
+          ${stagingCard(u)}
           <div class="gxtb-upd-result"></div>
           ${htaccessCard(u.htaccess)}`;
     }
@@ -561,11 +712,12 @@
     }
 
     // Reiter wechseln; ?tab=… in der Adresse (Menüpunkte links) wählt den Reiter beim Öffnen
-    const TABS = ['overview', 'backups', 'auto', 'testshop', 'update', 'self'];
+    const TABS = ['overview', 'backups', 'auto', 'testshop', 'health', 'update', 'self'];
     function showTab(name) {
         if (!TABS.includes(name)) name = 'overview';
         if (name === 'update' && !updLoaded) loadUpdate();
         if (name === 'self' && !selfLoaded) loadSelf();
+        if (name === 'health' && !healthLoaded) loadHealth();
         $$('.gxtb-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
         $$('.gxtb-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === name));
         const u = new URL(location.href);
@@ -673,6 +825,71 @@
                 await loadUpdate();
                 break;
             }
+            case 'offsite-put':
+                if (!confirm('Backup „' + name + '“ jetzt auf den externen Speicher kopieren?')) return;
+                await startJob('offsitePut', {name});
+                break;
+            case 'offsite-get': {
+                const rn = t.closest('tr[data-rname]').dataset.rname;
+                if (!confirm('„' + rn + '“ vom externen Speicher zurückholen?\n\nDanach steht es in der Liste und kann wiederhergestellt werden.')) return;
+                await startJob('offsiteGet', {name: rn});
+                break;
+            }
+            case 'remote-del': {
+                const rn = t.closest('tr[data-rname]').dataset.rname;
+                if (!confirm('„' + rn + '“ auf dem externen Speicher endgültig löschen?')) return;
+                try { const r = await api('remoteDelete', {name: rn}); alert(r.message); } catch (e) { alert(e.message); }
+                loadRemoteList();
+                break;
+            }
+            case 'remote-test': case 'remote-save': {
+                const out = $('.gxtb-remote-msg', pane('backups'));
+                t.disabled = true; msg(out, 'info', act === 'remote-test' ? 'Teste Verbindung …' : 'Speichere …');
+                try {
+                    const r = await api(act === 'remote-test' ? 'remoteTest' : 'remoteSave', remoteForm());
+                    msg(out, 'ok', esc(r.message));
+                    if (act === 'remote-save') { ov = await api('overview'); cfg.csrf = ov.csrf; renderBackups(); }
+                } catch (e) { msg(out, 'err', esc(e.message)); }
+                t.disabled = false;
+                break;
+            }
+            case 'health-reload':
+                await loadHealth();
+                break;
+            case 'integrity':
+                await startJob('integrityStart', {});
+                await loadHealth();
+                break;
+            case 'cleanup-scan':
+                await cleanupScan();
+                break;
+            case 'cleanup-run': {
+                const tr = t.closest('tr[data-cid]'), id = tr.dataset.cid;
+                if (!confirm('Jetzt aufräumen: ' + tr.querySelector('b').textContent + '?')) return;
+                t.disabled = true;
+                try {
+                    if (tr.dataset.js) { const f = await clearGambioCache($('.gxtb-cleanup', pane('health'))); alert(f && f.length ? 'Teilweise fehlgeschlagen: ' + f.join(', ') : 'Gambio-Cache geleert.'); }
+                    else { const r = await api('cleanupRun', {id}); alert(r.message); }
+                } catch (e) { alert(e.message); }
+                await cleanupScan();
+                break;
+            }
+            case 'ts-refresh':
+                if (!confirm('Testshop jetzt neu aus dem Live-Shop erstellen?\n\nAlle Änderungen im Testshop gehen verloren. Der Live-Shop bleibt online und wird nur gelesen.')) return;
+                await startJob('testshopRefresh', {});
+                break;
+            case 'upd-start-test': {
+                const p = pane('update'), refresh = ($('input[name=tsRefreshFirst]', p) || {}).checked;
+                if (!confirm('Update v' + upd.package.to + ' im Testshop einspielen?' + (refresh ? '\n\nVorher wird der Testshop aufgefrischt.' : ''))) return;
+                if (refresh) {
+                    const r1 = await startJob('testshopRefresh', {});
+                    if (!r1 || r1.status !== 'done') return;
+                }
+                const st = await startJob('updateStart', {target: 'testshop', backup: false});
+                if (st && st.status === 'done') alert('Fertig: Das Update ist im Testshop. Bitte dort alles durchklicken – danach hier im Live-Shop einspielen.');
+                await loadUpdate();
+                break;
+            }
             case 'self-update':
                 await selfRun(t, 'selfUpdate', {}, 'GX-Toolbox jetzt aktualisieren?\n\nDie jetzige Version wird vorher gesichert.');
                 break;
@@ -687,6 +904,15 @@
             }
             case 'self-auto':
                 try { const r = await api('saveSelfSettings', {auto: t.checked ? 1 : 0}); alert(r.message); }
+                catch (e) { alert(e.message); t.checked = !t.checked; }
+                break;
+            case 'self-beta':
+                if (t.checked && !confirm('Beta-Versionen erhalten?\n\nBetas sind neuer, aber weniger erprobt. Empfohlen nur im Testshop.')) { t.checked = false; return; }
+                try { const r = await api('saveSelfSettings', {channel: t.checked ? 'beta' : 'stable'}); alert(r.message); loadSelf(); }
+                catch (e) { alert(e.message); t.checked = !t.checked; }
+                break;
+            case 'self-stats':
+                try { await api('saveSelfSettings', {stats: t.checked ? 1 : 0}); }
                 catch (e) { alert(e.message); t.checked = !t.checked; }
                 break;
             case 'extra':

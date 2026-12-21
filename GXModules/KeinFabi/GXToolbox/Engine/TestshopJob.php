@@ -785,8 +785,12 @@ final class TestshopJob
         return true;
     }
 
+    /** Einstellungen merken – für „Testshop auffrischen“ und „Update erst im Testshop“ */
     public function onDone(): void
     {
+        $p = $this->p();
+        unset($p['confirm']);
+        Util::writeJson($this->job->storage->dataDir . '/testshop.json', ['params' => $p, 'created' => time()]);
     }
 
     public function onError(string $msg): void

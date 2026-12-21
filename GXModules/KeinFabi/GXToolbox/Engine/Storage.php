@@ -70,7 +70,10 @@ final class Storage
         return [
             'backupDir' => '',
             'cronKey'   => '',
-            'selfUpdate' => ['auto' => false],
+            'selfUpdate' => ['auto' => false, 'channel' => 'stable', 'stats' => true],
+            'remote'     => ['type' => '', 'url' => '', 'user' => '', 'pass' => '', 'path' => 'gx-toolbox-backups', 'tls' => true,
+                             'bucket' => '', 'region' => '', 'endpoint' => '', 'encrypt' => true, 'passphrase' => '',
+                             'keep' => 7, 'auto' => false],
             'auto'      => [
                 'active'       => false,
                 'time'         => '03:15',

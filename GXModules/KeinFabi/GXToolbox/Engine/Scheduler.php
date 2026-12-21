@@ -68,7 +68,10 @@ final class Scheduler
             }
             Util::writeJson(self::stateFile($storage), $state);
             Job::gc($storage);
-            $job = Job::create($storage, 'backup', ['shopRoot' => $shopRoot, 'type' => $type, 'trigger' => 'auto', 'auto' => true]);
+            $rem = (array)($storage->settings()['remote'] ?? []);
+            $job = Job::create($storage, 'backup', ['shopRoot' => $shopRoot, 'type' => $type, 'trigger' => 'auto', 'auto' => true,
+                                                    'offsite' => !empty($rem['auto']) && !empty($rem['type'])
+                                                                 && ($type === 'voll' || ($rem['autoWhat'] ?? 'voll') === 'alle')]);
             $r   = $job->run($budget);
             return 'gestartet: ' . $r['title'] . ' (' . $r['progress'] . '%)';
         } catch (\Throwable $e) {
@@ -94,6 +97,9 @@ final class Scheduler
         if ($st && $st['status'] === 'FEHLER') {
             $out['level'] = 'error';
             $out['text']  = 'Letztes automatisches Backup fehlgeschlagen: ' . $st['text'];
+        } elseif ($st && $st['status'] === 'WARNUNG') {
+            $out['level'] = 'warn';
+            $out['text']  = $st['text'];
         } elseif (!$full) {
             $out['level'] = 'warn';
             $out['text']  = 'Es gibt noch kein Komplett-Backup.';

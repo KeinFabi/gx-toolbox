@@ -43,6 +43,22 @@ final class Db
         return $row[0] ?? null;
     }
 
+    public function m(): \mysqli
+    {
+        return $this->m;
+    }
+
+    /** alle Zeilen als assoziative Arrays */
+    public function rows(string $sql): array
+    {
+        $r   = $this->q($sql);
+        $out = [];
+        while ($row = $r->fetch_assoc()) {
+            $out[] = $row;
+        }
+        return $out;
+    }
+
     public function col(string $sql): array
     {
         $out = [];

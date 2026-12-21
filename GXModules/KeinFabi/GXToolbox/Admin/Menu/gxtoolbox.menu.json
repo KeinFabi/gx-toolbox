@@ -30,6 +30,12 @@
                 "title": "gxtoolbox.menu_testshop"
             },
             {
+                "sort": 45,
+                "link": "gx-toolbox",
+                "link_param": "tab=health",
+                "title": "gxtoolbox.menu_health"
+            },
+            {
                 "sort": 50,
                 "link": "gx-toolbox",
                 "link_param": "tab=update",

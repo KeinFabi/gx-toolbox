@@ -1,9 +1,17 @@
 # GX-Toolbox by KeinFabi – Admin-Modul für Gambio
 
 Backups, automatische Backups, Wiederherstellung, Testshop und Gambio-Updates per Knopfdruck direkt im Gambio-Admin.
-Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.8 (mit Update-Service).
+Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.2.0.
+
+Kostenlos und quelloffen (GPL-2.0-or-later, siehe `LICENSE.txt`), Nutzung ohne Gewährleistung soweit gesetzlich zulässig.
+Kein Produkt der Gambio GmbH.
 
 ## Installation (ca. 2 Minuten)
+
+**Am einfachsten (ohne ZIP, ohne chown):** unter https://updates.keinfabi.de/gxtoolbox/ den Installer laden,
+die eine Datei `gxtoolbox-installer.php` ins Shop-Hauptverzeichnis hochladen, im Browser aufrufen und
+„Jetzt installieren“ klicken. Er lädt die neueste signierte Version, aktiviert das Modul, leert den Cache und
+löscht sich selbst. Der manuelle Weg unten bleibt möglich.
 
 1. Den Ordner `GXModules` aus diesem Paket per FTP ins Shop-Hauptverzeichnis hochladen
    (es kommt nur `GXModules/KeinFabi/GXToolbox` dazu, nichts wird überschrieben).
@@ -96,6 +104,32 @@ Aufgaben, automatische E-Mails (wahlweise **alle** E-Mails). Dazu kommen robots.
 - Zu wenig Speicherplatz (inkl. 1 GB Reserve) → Abbruch, bevor etwas verändert wird.
 - Immer nur ein Auftrag gleichzeitig; ein geschlossenes Browserfenster pausiert ihn nur.
 
+## Externe Backups (Reiter „Backups“ → „Externer Speicher“)
+
+Backups zusätzlich auf einen zweiten Speicher kopieren – falls der Server ausfällt:
+WebDAV (Nextcloud, Hetzner Storage Box), FTP/FTPS, SFTP (wenn der Server es kann) oder S3-kompatibel
+(Hetzner Object Storage, AWS, Backblaze, Wasabi …). Große Dateien gehen in Teilen zu 32 MB, jedes Teil mit Prüfsumme.
+**Verschlüsseln** (empfohlen) mit einer Passphrase – ohne sie lassen sich die externen Backups nicht öffnen.
+Automatisch: tägliche Komplett-Backups (oder alle) gehen zusätzlich extern; extern behalten werden die neuesten N.
+„Zurückholen“ lädt ein externes Backup wieder auf den Server, danach normal „Wiederherstellen“.
+
+## Zustand & Sicherheit (eigener Reiter)
+
+- **Ampel-Übersicht:** PHP-Version und Support-Ende, Speicher, SSL-Zertifikat, Erreichbarkeit, Backups, externe Backups,
+  Zeitplaner, Gambio-Version (Dateien = Datenbank?), Installationsreste, Schreibschutz der configure.php,
+  robots.txt, Fehleranzeige, Admin-Konten (neue Admins!), Cache- und Protokollgröße, Shop offline.
+- **Sicherheits-Check:** vergleicht alle Gambio-Dateien mit den signierten Original-Prüfsummen der installierten Version
+  (vom Update-Server), sucht PHP-Dateien in Bilder-/Upload-Ordnern, typische Hintertüren/Web-Shells und kürzlich
+  geänderte PHP-Dateien. Ändert nichts.
+- **Aufräumen:** zeigt erst, was weg kann (Cache, Protokolle > 30 Tage, abgelaufene Sitzungen, Toolbox-Reste,
+  altes Update-Paket, alte .htaccess-Sicherungen, Installationsreste) – gelöscht wird nur auf Knopfdruck.
+
+## Testshop auffrischen & Updates erst im Testshop
+
+Nach dem ersten Testshop merkt sich die Toolbox die Einstellungen: **„Testshop jetzt auffrischen“** erstellt ihn mit
+einem Klick neu aus dem Live-Shop. Im Reiter „Gambio-Update“ spielt **„Im Testshop einspielen“** das Update zuerst
+in den Testshop (auf Wunsch frisch aufgefrischt) – erst danach im Live-Shop.
+
 ## Deinstallieren
 
 Modul-Center → Deinstallieren, danach `GXModules/KeinFabi` löschen. Die Backups liegen im angezeigten Ordner und
@@ -103,6 +137,11 @@ werden **nicht** automatisch gelöscht. Vorher die automatischen Backups ausscha
 (sonst läuft die Gambio-Aufgabe ins Leere, sie richtet aber keinen Schaden an).
 
 ## Versionen
+
+- **1.2.0:** Externe Backups (WebDAV/FTP/SFTP/S3, verschlüsselt, automatisch, Zurückholen). Neuer Reiter
+  „Zustand & Sicherheit“ mit Ampel-Übersicht, Sicherheits-Check (Original-Prüfsummen, Web-Shells, PHP in Upload-Ordnern)
+  und Aufräumen. Testshop mit einem Klick auffrischen, Gambio-Updates erst im Testshop einspielen.
+  Update-Kanal stabil/beta, anonyme Versionsangaben (abschaltbar), Lizenz GPL-2.0-or-later.
 
 - **1.1.8:** Eigener Reiter und Menüpunkt „GX-Toolbox aktualisieren“ (neben „Gambio-Update“): neue Version per Klick,
   **automatische Aktualisierung** (alle 6 Stunden, über die zeitgesteuerte Aufgabe oder beim Öffnen der Toolbox),

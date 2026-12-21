@@ -22,7 +22,7 @@ final class UpdateJob
 
     public static function title(array $p): string
     {
-        return 'Gambio-Update auf v' . $p['to'];
+        return 'Gambio-Update auf v' . $p['to'] . (($p['target'] ?? '') === 'testshop' ? ' im Testshop' : '');
     }
 
     public static function steps(array $p): array
@@ -337,6 +337,21 @@ final class UpdateJob
     // ------------------------------------------------------------------
     public function onDone(): void
     {
+        if (($this->p()['target'] ?? '') !== 'testshop') {
+            return;
+        }
+        // Testshop: Gambio-Cache dort leeren (die Merker für Gambios Nacharbeiten bleiben stehen)
+        $cache = $this->p()['shopRoot'] . '/cache';
+        foreach (glob("$cache/*") ?: [] as $f) {
+            $b = basename($f);
+            if (is_file($f) && !in_array($b, ['.htaccess', 'index.html'], true) && strpos($b, 'execute_post_update') !== 0
+                && substr($b, -5) !== '.flag') {
+                @unlink($f);
+            }
+        }
+        Util::writeJson($this->job->storage->dataDir . '/staging.json',
+                        ['to' => $this->p()['to'], 'sha256' => $this->p()['sha256'], 'when' => time(), 'date' => date('d.m.Y H:i')]);
+        $this->job->log('Im Testshop eingespielt. Bitte dort durchklicken (Startseite, Artikel, Warenkorb, Admin) – danach im Live-Shop einspielen.');
     }
 
     public function onError(string $msg): void

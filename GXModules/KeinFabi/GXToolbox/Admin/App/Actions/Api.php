@@ -21,6 +21,10 @@ use GXModules\KeinFabi\GXToolbox\Engine\TestshopJob;
 use GXModules\KeinFabi\GXToolbox\Engine\Update;
 use GXModules\KeinFabi\GXToolbox\Engine\Htaccess;
 use GXModules\KeinFabi\GXToolbox\Engine\SelfUpdate;
+use GXModules\KeinFabi\GXToolbox\Engine\Remote;
+use GXModules\KeinFabi\GXToolbox\Engine\Health;
+use GXModules\KeinFabi\GXToolbox\Engine\Integrity;
+use GXModules\KeinFabi\GXToolbox\Engine\Cleanup;
 use GXModules\KeinFabi\GXToolbox\Engine\ToolboxException;
 use GXModules\KeinFabi\GXToolbox\Engine\Util;
 
@@ -107,6 +111,8 @@ class Api extends AdminModuleAction
                 'lastTick'     => (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0),
             ],
             'testshops' => $testshops,
+            'remote'    => ['type' => (string)($set['remote']['type'] ?? ''), 'auto' => !empty($set['remote']['auto'])],
+            'testshopSaved' => ($ts = self::savedTestshop()) ? array_diff_key($ts, ['params' => 1]) : null,
             'extras'    => [
                 'hidePaypal3Notice' => (string)$db->conf('modules/KeinFabiGXToolbox/hidePaypal3Notice') === '1',
                 'paypal3Installed'  => in_array('paypal3.php', explode(';', (string)$db->conf('configuration/MODULE_PAYMENT_INSTALLED')), true),
@@ -229,6 +235,36 @@ class Api extends AdminModuleAction
         return ['check' => $r, 'targetUrl' => $p['targetUrl'], 'targetDir' => $p['targetDir']];
     }
 
+    /** zuletzt erstellter Testshop (für Auffrischen und Update-Probelauf) */
+    private static function savedTestshop(): ?array
+    {
+        $t = Util::json(self::storage()->dataDir . '/testshop.json', []);
+        if (empty($t['params']['targetDir'])) {
+            return null;
+        }
+        $dir = $t['params']['targetDir'];
+        return ['targetUrl' => $t['params']['targetUrl'], 'targetDir' => $dir, 'created' => date('d.m.Y H:i', (int)$t['created']),
+                'exists' => is_file("$dir/includes/configure.php"), 'params' => $t['params']];
+    }
+
+    private function doTestshopRefresh(array $in): array
+    {
+        $t = self::savedTestshop();
+        if (!$t) {
+            throw new ToolboxException('Es wurde noch kein Testshop mit der Toolbox erstellt.');
+        }
+        $p = $t['params'];
+        $p['shopRoot'] = self::shopRoot();
+        $r = TestshopJob::preflight(self::storage(), $p, true);
+        if ($r['errors']) {
+            throw new ToolboxException(implode(' ', $r['errors']));
+        }
+        if (!empty($r['needConfirm'])) {
+            throw new ToolboxException('Am gespeicherten Ort liegt inzwischen kein Testshop mehr – bitte im Formular neu erstellen.');
+        }
+        return $this->newJob('testshop', $p);
+    }
+
     private function doTestshopStart(array $in): array
     {
         $shop = new Shop(self::shopRoot());
@@ -257,6 +293,8 @@ class Api extends AdminModuleAction
             'php'         => PHP_VERSION,
             'host'        => preg_replace('/:\d+$/', '', $shop->host),
             'htaccess'    => array_diff_key(Htaccess::plan(self::shopRoot()), ['new' => 1]),
+            'testshop'    => ($ts = self::savedTestshop()) && $ts['exists'] ? array_diff_key($ts, ['params' => 1]) : null,
+            'staging'     => Util::json($st->dataDir . '/staging.json', []) ?: null,
         ]];
     }
 
@@ -353,7 +391,10 @@ class Api extends AdminModuleAction
         if (!Job::running($st) && ($msg = SelfUpdate::autoTick($st)) !== null) {
             return ['self' => ['autoInstalled' => $msg]];
         }
+        SelfUpdate::configure($st);
+        $su = (array)($st->settings()['selfUpdate'] ?? []);
         $r = ['current' => ShowPage::VERSION, 'backups' => SelfUpdate::backups($st), 'history' => SelfUpdate::history($st),
+              'channel' => SelfUpdate::channel(), 'stats' => ($su['stats'] ?? true) !== false,
               'auto' => !empty($st->settings()['selfUpdate']['auto']), 'lastAutoCheck' => SelfUpdate::lastAutoCheck($st),
               'skipped' => SelfUpdate::skipped($st),
               'cronOk' => time() - (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0) < 3 * 3600, 'feed' => SelfUpdate::FEED];
@@ -369,7 +410,18 @@ class Api extends AdminModuleAction
     {
         $st  = self::storage();
         $set = $st->settings();
-        $set['selfUpdate']['auto'] = !empty($in['auto']) && $in['auto'] !== 'false' && $in['auto'] !== '0';
+        $b = static fn($v) => !empty($v) && $v !== 'false' && $v !== '0';
+        if (isset($in['channel'])) {
+            $set['selfUpdate']['channel'] = $in['channel'] === 'beta' ? 'beta' : 'stable';
+            $st->saveSettings($set);
+            return ['message' => $set['selfUpdate']['channel'] === 'beta' ? 'Beta-Kanal aktiv: Du bekommst neue Versionen früher (zum Testen).' : 'Stabiler Kanal aktiv.'];
+        }
+        if (isset($in['stats'])) {
+            $set['selfUpdate']['stats'] = $b($in['stats']);
+            $st->saveSettings($set);
+            return ['message' => 'Gespeichert.'];
+        }
+        $set['selfUpdate']['auto'] = $b($in['auto'] ?? false);
         $st->saveSettings($set);
         self::syncCron($set);
         return ['message' => $set['selfUpdate']['auto']
@@ -435,6 +487,136 @@ class Api extends AdminModuleAction
         return self::selfMsg($r, 'Rollback');
     }
 
+    // ---------- Zustand & Sicherheit ----------
+    private function doHealth(array $in): array
+    {
+        $st = self::storage();
+        return ['health' => Health::run($st, new Shop(self::shopRoot())), 'integrity' => Integrity::last($st)];
+    }
+
+    private function doIntegrityStart(array $in): array
+    {
+        return $this->newJob('integrity', ['shopRoot' => self::shopRoot()]);
+    }
+
+    private function doCleanupScan(array $in): array
+    {
+        return ['items' => Cleanup::scan(self::storage(), new Shop(self::shopRoot()))];
+    }
+
+    private function doCleanupRun(array $in): array
+    {
+        return ['message' => Cleanup::run(self::storage(), new Shop(self::shopRoot()), (string)($in['id'] ?? ''))];
+    }
+
+    // ---------- Externer Speicher ----------
+    private function doRemoteInfo(array $in): array
+    {
+        $cfg = (array)(self::storage()->settings()['remote'] ?? []);
+        return ['remote' => Remote::publicCfg($cfg), 'types' => Remote::TYPES,
+                'sftp' => function_exists('curl_version') && in_array('sftp', curl_version()['protocols'] ?? [], true)];
+    }
+
+    private function remoteFromInput(array $in): array
+    {
+        $st  = self::storage();
+        $old = (array)($st->settings()['remote'] ?? []);
+        $r   = (array)($in['remote'] ?? []);
+        $type = (string)($r['type'] ?? '');
+        if ($type !== '' && !isset(Remote::TYPES[$type])) {
+            throw new ToolboxException('Unbekannte Speicher-Art.');
+        }
+        $bool = static fn($v) => !empty($v) && $v !== 'false' && $v !== '0';
+        $new  = [
+            'type'     => $type,
+            'url'      => trim((string)($r['url'] ?? '')),
+            'user'     => trim((string)($r['user'] ?? '')),
+            'pass'     => ($r['pass'] ?? '') === '' || ($r['pass'] ?? '') === '••••••••' ? (string)($old['pass'] ?? '') : (string)$r['pass'],
+            'path'     => trim((string)($r['path'] ?? 'gx-toolbox-backups'), "/ 	") ?: 'gx-toolbox-backups',
+            'tls'      => $bool($r['tls'] ?? true),
+            'bucket'   => trim((string)($r['bucket'] ?? '')),
+            'region'   => trim((string)($r['region'] ?? '')),
+            'endpoint' => trim((string)($r['endpoint'] ?? '')),
+            'encrypt'  => $bool($r['encrypt'] ?? false),
+            'passphrase' => ($r['passphrase'] ?? '') === '' || ($r['passphrase'] ?? '') === '••••••••' ? (string)($old['passphrase'] ?? '') : (string)$r['passphrase'],
+            'keep'     => max(1, min(365, (int)($r['keep'] ?? 7))),
+            'auto'     => $bool($r['auto'] ?? false),
+            'autoWhat' => ($r['autoWhat'] ?? 'voll') === 'alle' ? 'alle' : 'voll',
+        ];
+        if ($type === 'webdav' && !preg_match('#^https?://#i', $new['url'])) {
+            throw new ToolboxException('Bitte die WebDAV-Adresse mit https:// angeben (z.B. https://u12345.your-storagebox.de).');
+        }
+        if ($type === 's3' && ($new['bucket'] === '' || $new['endpoint'] === '' && $new['region'] === '')) {
+            throw new ToolboxException('Für S3 bitte Bucket und Endpoint (oder AWS-Region) angeben.');
+        }
+        if ($new['encrypt'] && strlen($new['passphrase']) < 12) {
+            throw new ToolboxException('Die Passphrase für die Verschlüsselung muss mindestens 12 Zeichen haben.');
+        }
+        return $new;
+    }
+
+    private function doRemoteSave(array $in): array
+    {
+        $st  = self::storage();
+        $set = $st->settings();
+        $set['remote'] = $this->remoteFromInput($in);
+        $st->saveSettings($set);
+        return ['message' => 'Gespeichert.' . ($set['remote']['encrypt'] ? ' WICHTIG: Die Passphrase sicher notieren – ohne sie lassen sich die externen Backups nicht mehr öffnen.' : '')];
+    }
+
+    private function doRemoteTest(array $in): array
+    {
+        return ['message' => (new Remote($this->remoteFromInput($in)))->test()];
+    }
+
+    private function doRemoteList(array $in): array
+    {
+        $cfg = (array)(self::storage()->settings()['remote'] ?? []);
+        if (empty($cfg['type'])) {
+            return ['list' => []];
+        }
+        $local = array_column(Backups::list(self::storage()->backupDir(new Shop(self::shopRoot()))), 'name');
+        $out   = [];
+        foreach ((new Remote($cfg))->listDirs() as $n) {
+            $out[] = ['name' => $n, 'local' => in_array($n, $local, true)];
+        }
+        return ['list' => $out];
+    }
+
+    private function doOffsitePut(array $in): array
+    {
+        $name = (string)($in['name'] ?? '');
+        Backups::path(self::storage()->backupDir(new Shop(self::shopRoot())), $name);
+        return $this->newJob('offsite', ['mode' => 'put', 'name' => $name, 'shopRoot' => self::shopRoot()]);
+    }
+
+    private function doOffsiteGet(array $in): array
+    {
+        $name = (string)($in['name'] ?? '');
+        if (!preg_match(Backups::NAME_RE, $name)) {
+            throw new ToolboxException('Ungültiger Name.');
+        }
+        return $this->newJob('offsite', ['mode' => 'get', 'name' => $name, 'shopRoot' => self::shopRoot()]);
+    }
+
+    private function doRemoteDelete(array $in): array
+    {
+        $name = (string)($in['name'] ?? '');
+        if (!preg_match(Backups::NAME_RE, $name)) {
+            throw new ToolboxException('Ungültiger Name.');
+        }
+        $r = new Remote((array)self::storage()->settings()['remote']);
+        $m = json_decode($r->getString("$name/manifest.json"), true) ?: [];
+        $files = [];
+        foreach ((array)($m['files'] ?? []) as $f) {
+            foreach ((array)($f['parts'] ?? []) as $p) {
+                $files[] = $p['part'];
+            }
+        }
+        $r->deleteBackup($name, $files);
+        return ['message' => "Extern gelöscht: $name"];
+    }
+
     /** Zusatzfunktionen ein-/ausschalten */
     private function doSetExtra(array $in): array
     {
@@ -462,6 +644,18 @@ class Api extends AdminModuleAction
         $meta = Update::meta($st);
         if (!$meta) {
             throw new ToolboxException('Kein Update-Paket vorhanden.');
+        }
+        if (($in['target'] ?? '') === 'testshop') {
+            $ts = self::savedTestshop();
+            if (!$ts || !$ts['exists']) {
+                throw new ToolboxException('Kein Testshop gefunden – bitte zuerst im Reiter „Testshop“ einen erstellen.');
+            }
+            $r = Update::analyze($st, new Shop($ts['targetDir']), $meta);
+            if ($r['errors']) {
+                throw new ToolboxException('Testshop: ' . implode(' ', $r['errors']));
+            }
+            return $this->newJob('update', ['shopRoot' => $ts['targetDir'], 'backup' => !empty($in['backup']) && $in['backup'] !== 'false',
+                                            'sha256' => $meta['sha256'], 'to' => $meta['to'], 'target' => 'testshop']);
         }
         $r = Update::analyze($st, $shop, $meta);
         if ($r['errors']) {
