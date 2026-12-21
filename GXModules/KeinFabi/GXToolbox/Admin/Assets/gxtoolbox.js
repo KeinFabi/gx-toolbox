@@ -488,17 +488,41 @@
 
           <div class="gxtb-card">
             <h4>Wer startet die automatischen Backups?</h4>
-            <p>Die Backups laufen über Gambios <b>Zeitgesteuerte Aufgaben</b> (Aufgabe „GX-Toolbox: automatische Backups“, wird beim Speichern automatisch ein-/ausgeschaltet).
-               Damit diese laufen, muss beim Hoster ein <b>Cronjob</b> eingerichtet sein, der jede Minute diese Adresse aufruft:</p>
+            ${cronCard(a, c, tickOk)}
+          </div>`;
+    }
+
+    function cronCard(a, c, tickOk) {
+        const L = c.local || {}, links = `
+            <p>Der Hoster-Cronjob muss jede Minute diese Adresse aufrufen:</p>
             ${c.gambioUrl ? `<p><code>${esc(c.gambioUrl)}</code></p>` : ''}
-            <p class="gxtb-muted">Alternativ (ohne Gambio-Aufgaben) kann der Cronjob auch direkt diese Adresse aufrufen:<br><code>${esc(c.directUrl)}</code></p>
+            <p class="gxtb-muted">Alternativ (ohne Gambio-Aufgaben) diese Adresse:<br><code>${esc(c.directUrl)}</code></p>`;
+        let h;
+        if (ov.shop.isTestshop) {
+            h = '<p class="gxtb-muted">Im Testshop werden keine Cronjobs eingerichtet – automatische Backups gehören in den Live-Shop.</p>';
+        } else if (L.installed && !L.noTick) {
+            h = `<div class="gxtb-msg ok">✔ <b>Läuft automatisch:</b> Die Toolbox hat ${L.when ? 'am ' + fmtTime(L.when) + ' ' : ''}auf diesem Server einen Cronjob eingerichtet,
+                  der jede Minute den Zeitplaner aufruft (startet auch Gambios eigene zeitgesteuerte Aufgaben). Beim Hoster muss nichts eingetragen werden.</div>
+                 <details><summary class="gxtb-muted">Andere Möglichkeiten / Cronjob entfernen</summary>${links}
+                   <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="cron-remove">Cronjob vom Server entfernen</button></details>`;
+        } else if (L.installed && L.noTick) {
+            h = `<div class="gxtb-msg warn">Der Cronjob ist auf dem Server eingerichtet, aber der Zeitplaner wurde noch nicht aufgerufen.
+                  Vermutlich erreicht der Server seine eigene Shop-Adresse nicht (z.B. Firewall oder Verzeichnisschutz). Dann bitte beim Hoster eintragen:</div>${links}
+                 <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="cron-remove">Eigenen Cronjob wieder entfernen</button>`;
+        } else {
+            h = `${L.error ? `<div class="gxtb-msg info">Automatisch einrichten ging hier nicht: ${esc(L.error)}</div>` : ''}
+                 ${L.removed ? '<div class="gxtb-msg info">Der Cronjob der Toolbox wurde von Hand entfernt.</div>' : ''}
+                 ${!tickOk ? `<p><button type="button" class="btn btn-primary btn-sm" data-act="cron-install">Cronjob automatisch auf dem Server einrichten</button>
+                    <span class="gxtb-muted">Klappt auf eigenen Servern/vServern meist, bei Shared Hosting meist nicht.</span></p>` : ''}
+                 ${links}`;
+        }
+        return h + `
             <div class="gxtb-msg ${!a.active ? 'info' : tickOk ? 'ok' : 'warn'}">
               Zeitplaner zuletzt aufgerufen: <b>${fmtTime(c.lastTick)}</b>.
-              ${a.active && !tickOk ? 'Er wurde in den letzten 10 Minuten nicht aufgerufen – bitte den Cronjob beim Hoster prüfen.' : ''}
+              ${a.active && !tickOk ? 'Er wurde in den letzten 10 Minuten nicht aufgerufen.' : ''}
               Gambio-Aufgabe: <b>${c.gambioActive ? 'aktiv' : 'nicht aktiv'}</b>.
             </div>
-            <button type="button" class="btn btn-outline-secondary btn-default" data-act="tick">Zeitplaner jetzt von Hand anstoßen</button>
-          </div>`;
+            <button type="button" class="btn btn-outline-secondary btn-default" data-act="tick">Zeitplaner jetzt von Hand anstoßen</button>`;
     }
 
     // ---------- Testshop ----------
@@ -918,6 +942,13 @@
             case 'integrity':
                 await startJob('integrityStart', {});
                 await loadHealth();
+                break;
+            case 'cron-install':
+            case 'cron-remove':
+                if (act === 'cron-remove' && !confirm('Den Cronjob der Toolbox vom Server entfernen?')) return;
+                t.disabled = true;
+                try { const r = await api(act === 'cron-install' ? 'cronInstall' : 'cronRemove'); alert(r.message); } catch (e) { alert(e.message); }
+                await load();
                 break;
             case 'maint': {
                 const off = t.dataset.off === '1';

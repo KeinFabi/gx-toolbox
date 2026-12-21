@@ -26,6 +26,7 @@ use GXModules\KeinFabi\GXToolbox\Engine\Health;
 use GXModules\KeinFabi\GXToolbox\Engine\Integrity;
 use GXModules\KeinFabi\GXToolbox\Engine\Cleanup;
 use GXModules\KeinFabi\GXToolbox\Engine\Extras;
+use GXModules\KeinFabi\GXToolbox\Engine\Cron;
 use GXModules\KeinFabi\GXToolbox\Engine\ToolboxException;
 use GXModules\KeinFabi\GXToolbox\Engine\Util;
 
@@ -87,17 +88,19 @@ class Api extends AdminModuleAction
         $running = Job::running($st);
         $db      = $shop->connect();
         $gambioCron = (string)$db->conf('cronjobs/GXToolboxBackup/active') === 'true';
-        $token   = class_exists('LogControl') ? \LogControl::get_secure_token() : '';
         $testshops = [];
         foreach ($shop->subShops() as $s) {
             $testshops[] = ['sub' => $s, 'url' => $shop->url . '/' . $s];
         }
+        $isTestshop = self::isTestshop($shop);
+        $cronUrls   = self::cronUrls($shop, $set);
+        $cronAuto   = self::ensureCron($set, $isTestshop);
+        $lastTick   = (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0);
         return [
             'shop'      => ['url' => $shop->url, 'host' => $shop->host, 'root' => $shop->root, 'version' => $shop->version(),
                             'db' => $shop->db['name'], 'dbSize' => Util::hsize((float)$db->size()),
                             'offline' => (string)$db->conf('gm_configuration/GM_SHOP_OFFLINE') === 'checked',
-                            'isTestshop' => is_file($shop->root . '/robots.txt')
-                                            && trim(str_replace("\r", '', (string)file_get_contents($shop->root . '/robots.txt'))) === "User-agent: *\nDisallow: /"],
+                            'isTestshop' => $isTestshop],
             'health'    => Scheduler::health($st, $shop),
             'settings'  => ['auto' => $set['auto'], 'backupDir' => $set['backupDir']],
             'storage'   => ['dataDir' => $st->dataDir, 'backupDir' => $dir, 'insideWebroot' => $st->insideWebroot,
@@ -107,9 +110,11 @@ class Api extends AdminModuleAction
                                        'type' => $running['type']] : null,
             'cron'      => [
                 'gambioActive' => $gambioCron,
-                'gambioUrl'    => $token !== '' ? $shop->url . '/shop.php?do=Cronjobs/Run&token=' . $token : '',
-                'directUrl'    => $shop->url . '/' . Storage::MODULE_REL . '/runner.php?action=cron&key=' . $set['cronKey'],
-                'lastTick'     => (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0),
+                'gambioUrl'    => $cronUrls['gambio'],
+                'directUrl'    => $cronUrls['direct'],
+                'lastTick'     => $lastTick,
+                'local'        => Cron::status($st, $shop->root, $lastTick) + ['justInstalled' => $cronAuto !== null && $cronAuto['ok'],
+                                                                              'needed' => !empty($set['auto']['active']) || !empty($set['selfUpdate']['auto'])],
             ],
             'testshops' => $testshops,
             'remote'    => ['type' => (string)($set['remote']['type'] ?? ''), 'auto' => !empty($set['remote']['auto'])],
@@ -206,7 +211,58 @@ class Api extends AdminModuleAction
         ];
         $st->saveSettings($set);
         self::syncCron($set);
-        return ['message' => $set['auto']['active'] ? 'Gespeichert – automatische Backups sind AN.' : 'Gespeichert – automatische Backups sind aus.'];
+        $c = self::ensureCron($set);
+        return ['message' => ($set['auto']['active'] ? 'Gespeichert – automatische Backups sind AN.' : 'Gespeichert – automatische Backups sind aus.')
+                             . ($c && $c['ok'] ? ' Der Cronjob wurde auf dem Server automatisch eingerichtet.' : '')];
+    }
+
+    private static function isTestshop(Shop $shop): bool
+    {
+        return is_file($shop->root . '/robots.txt')
+            && trim(str_replace("\r", '', (string)file_get_contents($shop->root . '/robots.txt'))) === "User-agent: *\nDisallow: /";
+    }
+
+    private static function cronUrls(Shop $shop, array $set): array
+    {
+        $token = class_exists('LogControl') ? (string)\LogControl::get_secure_token() : '';
+        return ['gambio' => $token !== '' ? $shop->url . '/shop.php?do=Cronjobs/Run&token=' . $token : '',
+                'direct' => $shop->url . '/' . Storage::MODULE_REL . '/runner.php?action=cron&key=' . $set['cronKey']];
+    }
+
+    /** Cronjob auf dem Server selbst einrichten, falls nötig und möglich (Gambio-Adresse: startet auch Gambios eigene Aufgaben) */
+    private static function ensureCron(array $set, ?bool $isTestshop = null): ?array
+    {
+        if ($set['cronKey'] === '') {
+            return null;
+        }
+        $st   = self::storage();
+        $shop = new Shop(self::shopRoot());
+        $u    = self::cronUrls($shop, $set);
+        try {
+            return Cron::ensure($st, $shop->root, $u['gambio'] ?: $u['direct'],
+                                !empty($set['auto']['active']) || !empty($set['selfUpdate']['auto']),
+                                (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0), $isTestshop ?? self::isTestshop($shop));
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function doCronInstall(array $in): array
+    {
+        $set  = self::storage()->settings();
+        $shop = new Shop(self::shopRoot());
+        $u    = self::cronUrls($shop, $set);
+        $r    = Cron::install(self::storage(), $shop->root, $u['gambio'] ?: $u['direct']);
+        if (!$r['ok']) {
+            throw new ToolboxException('Automatisch einrichten geht hier nicht: ' . $r['error'] . ' Bitte den Cronjob beim Hoster eintragen (Adresse siehe unten).');
+        }
+        return ['message' => 'Cronjob auf dem Server eingerichtet (ruft jede Minute den Zeitplaner auf). In 1–2 Minuten sollte „zuletzt aufgerufen“ aktuell sein.'];
+    }
+
+    private function doCronRemove(array $in): array
+    {
+        Cron::remove(self::storage(), self::shopRoot());
+        return ['message' => 'Cronjob vom Server entfernt. Automatische Backups/Updates laufen jetzt nur noch über einen Cronjob beim Hoster.'];
     }
 
     /** Gambios zeitgesteuerte Aufgabe läuft, wenn automatische Backups ODER automatische Modul-Updates an sind */
@@ -425,6 +481,7 @@ class Api extends AdminModuleAction
         $set['selfUpdate']['auto'] = $b($in['auto'] ?? false);
         $st->saveSettings($set);
         self::syncCron($set);
+        self::ensureCron($set);
         return ['message' => $set['selfUpdate']['auto']
             ? 'Automatische Aktualisierung ist AN – neue Versionen werden alle paar Stunden gesucht und installiert.'
             : 'Automatische Aktualisierung ist aus.'];
