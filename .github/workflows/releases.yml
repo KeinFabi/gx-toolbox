@@ -23,6 +23,8 @@ jobs:
       - run: |
           set -euo pipefail
           git fetch --tags --force
+          install='**Installieren:** am einfachsten mit dem [⬇ Installer](https://github.com/KeinFabi/gx-toolbox/releases/latest/download/gxtoolbox-installer.php), er holt immer die neueste Version. [So geht es](https://github.com/KeinFabi/gx-toolbox#installation)'
+          git show origin/main:installer/gxtoolbox-installer.php > gxtoolbox-installer.php
           newest=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
           for tag in $(git tag -l 'v*' --sort=v:refname); do
             if gh release view "$tag" >/dev/null 2>&1; then continue; fi
@@ -30,7 +32,7 @@ jobs:
             zip="gx-toolbox-modul-$version.zip"
             date=$(git tag -l "$tag" --format='%(taggerdate:format-local:%d.%m.%Y, %H:%M)')
             git archive --format=zip -o "$zip" "$tag" ANLEITUNG.md GXModules
-            { echo "**Version vom $date Uhr**"; echo; git tag -l "$tag" --format='%(contents:body)'; } > notes.md
+            { echo "**Version vom $date Uhr**"; echo; echo "$install"; echo; git tag -l "$tag" --format='%(contents:body)'; } > notes.md
             latest=false; [ "$tag" = "$newest" ] && latest=true
-            gh release create "$tag" "$zip" --verify-tag --title "GX-Toolbox $version" --notes-file notes.md --latest=$latest
+            gh release create "$tag" "$zip" gxtoolbox-installer.php --verify-tag --title "GX-Toolbox $version" --notes-file notes.md --latest=$latest
           done

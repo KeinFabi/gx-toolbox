@@ -2,6 +2,30 @@
 
 Kostenloses Zusatzmodul für **Gambio GX**: Backups, Testshop, Gambio-Updates und Sicherheits-Check direkt im Admin-Bereich.
 
+## Installation
+
+### [⬇ Installer herunterladen](https://github.com/KeinFabi/gx-toolbox/releases/latest/download/gxtoolbox-installer.php)
+
+1. Die Datei `gxtoolbox-installer.php` per FTP ins **Hauptverzeichnis des Shops** hochladen (dort, wo auch `admin` und `GXModules` liegen).
+2. Gleich danach im Browser aufrufen: `https://ihr-shop.de/gxtoolbox-installer.php`
+3. **„Jetzt installieren“** klicken. Fertig.
+
+Der Installer holt immer die neueste Version, prüft ihre Signatur, leert den Gambio-Cache und löscht sich danach selbst.
+Klappt das Löschen wegen fehlender Rechte nicht, sagt er Bescheid; dann die Datei bitte per FTP entfernen.
+
+Nötig ist mindestens PHP 8.0, getestet ist die Toolbox mit Gambio v26.11.2 und PHP 8.2/8.3.
+Vorher ein Backup machen und Neues zuerst im Testshop ausprobieren.
+
+<details>
+<summary>Ohne Installer, von Hand</summary>
+
+Die `gx-toolbox-modul-….zip` aus dem [neuesten Release](../../releases/latest) entpacken, den Ordner `GXModules` ins Hauptverzeichnis
+des Shops kopieren und das Modul im Gambio-Admin installieren. Alles Weitere steht in der [Anleitung](ANLEITUNG.md).
+
+</details>
+
+## Funktionen
+
 - **Backups:** Datenbank und Dateien, automatisch nach Zeitplan, auf Wunsch zusätzlich extern (WebDAV, FTP, SFTP, S3), verschlüsselt
 - **Wiederherstellen** mit automatischer Sicherheitskopie
 - **Testshop:** Kopie des Shops zum Ausprobieren, ohne Zahlungsarten, Hub und E-Mails
@@ -10,14 +34,7 @@ Kostenloses Zusatzmodul für **Gambio GX**: Backups, Testshop, Gambio-Updates un
 - **Zusatzfunktionen:** Wartungsmodus, Cache, Aufräumen, Datenbank optimieren, Protokolle, Systeminfo
 - **Selbst-Update** mit signierten Paketen und Rollback
 
-## Installation
-
-Am einfachsten mit dem Web-Installer: [updates.keinfabi.de/gxtoolbox](https://updates.keinfabi.de/gxtoolbox/)
-
-Oder von Hand: den Ordner `GXModules` ins Hauptverzeichnis des Shops kopieren und das Modul im Gambio-Admin installieren.
-Alles Weitere steht in der [Anleitung](ANLEITUNG.md).
-
-Getestet mit Gambio v26.11.2 und PHP 8.2/8.3. Vorher ein Backup machen und Neues zuerst im Testshop ausprobieren.
+Wie alles funktioniert, steht in der [Anleitung](ANLEITUNG.md).
 
 ## Versionen
 
