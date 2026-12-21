@@ -7,6 +7,7 @@
     let ov = null;            // letzte Übersicht vom Server
     let lastCheck = null;     // letzte Testshop-Prüfung
     let upd = null, updLoaded = false;   // Gambio-Update
+    let selfLoaded = false;              // GX-Toolbox aktualisieren
 
     // ---------- Helfer ----------
     const $ = (sel, el = root) => el.querySelector(sel);
@@ -20,7 +21,8 @@
     function form(obj, fd = new FormData(), prefix = '') {
         for (const [k, v] of Object.entries(obj)) {
             const key = prefix ? `${prefix}[${k}]` : k;
-            if (v && typeof v === 'object') form(v, fd, key);
+            if (v instanceof Blob) fd.append(key, v, v.name || 'file.bin');
+            else if (v && typeof v === 'object') form(v, fd, key);
             else fd.append(key, v === true ? '1' : v === false ? '' : String(v ?? ''));
         }
         return fd;
@@ -131,6 +133,15 @@
           <button type="button" class="btn btn-outline-secondary btn-default" data-goto="testshop">Testshop erstellen</button>
           <button type="button" class="btn btn-outline-secondary btn-default" data-goto="auto">Automatische Backups einstellen</button>
         </div>
+        <div class="gxtb-card"><h4>Zusatzfunktionen</h4>
+          <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
+            <input type="checkbox" data-act="extra" data-key="hidePaypal3Notice" ${ov.extras && ov.extras.hidePaypal3Notice ? 'checked' : ''} style="margin-top:4px">
+            <span><b>Hinweis „Dein PayPal-Modul ist veraltet“ ausblenden</b><br>
+              <span class="gxtb-muted">Nur der Hinweis verschwindet – das PayPal3-Modul bleibt installiert und funktioniert wie bisher.
+              ${ov.extras && ov.extras.paypal3Installed ? 'PayPal3 ist in diesem Shop installiert.' : 'PayPal3 ist in diesem Shop nicht installiert (dann erscheint der Hinweis ohnehin nicht).'}
+              Gambio stellt PayPal3 ein – der Umstieg auf PayPal über den Gambio Payment Hub bleibt nötig.</span></span>
+          </label>
+        </div>
         <div class="gxtb-card"><h4>So funktioniert die GX-Toolbox</h4>
           <ul style="margin:0;padding-left:18px">
             <li><b>Backups</b> sichern Datenbank und Dateien (ohne Cache). Jedes Backup wird mit Prüfsummen versehen und gleich nach dem Erstellen geprüft.</li>
@@ -140,6 +151,67 @@
             <li><b>Gambio-Update</b>: Download-Link von gambio-support.de einfügen – die Toolbox lädt, prüft (Version, PHP, Platz, Rechte, Module) und installiert mit Sicherheitskopie.</li>
             <li>Die Backups sind mit der Kommandozeilen-Version (<code>gambio-toolbox.sh</code>) kompatibel.</li>
           </ul></div>`;
+    }
+
+    // ---------- GX-Toolbox aktualisieren ----------
+    async function loadSelf() {
+        selfLoaded = true;
+        const p = pane('self');
+        let s;
+        try { s = (await api('selfInfo')).self; } catch (e) { p.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; return; }
+        if (s.autoInstalled) { p.innerHTML = `<div class="gxtb-msg ok">${esc(s.autoInstalled)} – Seite wird neu geladen …</div>`; setTimeout(() => location.reload(), 2000); return; }
+        const c = s.check, tabBtn = $('.gxtb-tabs button[data-tab=self]');
+        if (tabBtn) tabBtn.innerHTML = 'GX-Toolbox aktualisieren' + (c && c.newer ? ' <span class="gxtb-badge bad">neu</span>' : '');
+        let top;
+        if (!c) top = `<div class="gxtb-msg warn">Update-Server nicht erreichbar: ${esc(s.checkError || '')}<br>Du kannst eine neue Version auch unten als ZIP hochladen.</div>`;
+        else if (c.newer) top = `<div class="gxtb-msg info"><b>Neue Version ${esc(c.latest)}</b>${c.date ? ' vom ' + esc(c.date) : ''} verfügbar (installiert: ${esc(s.current)}).
+              ${c.notes.length ? '<ul>' + c.notes.map(n => `<li>${esc(n)}</li>`).join('') + '</ul>' : ''}
+              ${s.skipped === c.latest ? '<div class="gxtb-muted">Diese Version hast du per Rollback verlassen – sie wird nicht automatisch wieder installiert.</div>' : ''}
+              <button type="button" class="btn btn-primary btn-sm" data-act="self-update">Jetzt auf ${esc(c.latest)} aktualisieren</button></div>`;
+        else top = `<div class="gxtb-msg ok">✔ Installiert ist Version <b>${esc(s.current)}</b> – das ist die neueste.</div>`;
+        const when = t => t ? new Date(t * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : 'noch nie';
+        const hist = s.history.length ? `<table class="table gxtb-table"><thead><tr><th>Wann</th><th>Wie</th><th>Version</th><th>Ergebnis</th></tr></thead><tbody>
+              ${s.history.map(h => `<tr><td>${esc(h.date)}</td><td>${esc(h.how)}</td><td>${h.to ? esc(h.from) + ' → ' + esc(h.to) : esc(h.from)}</td>
+                <td>${h.ok ? '<span class="gxtb-badge auto">OK</span> ' : '<span class="gxtb-badge bad">Fehler</span> '}${esc(h.text)}</td></tr>`).join('')}</tbody></table>`
+            : '<div class="gxtb-muted">Noch keine Aktualisierung über die Toolbox.</div>';
+        const backups = s.backups.length ? `<table class="table gxtb-table"><thead><tr><th>Version</th><th>Gesichert am</th><th></th></tr></thead><tbody>
+              ${s.backups.map(b => `<tr><td><b>${esc(b.version)}</b>${b.version === s.current ? ' <span class="gxtb-muted">(= installiert)</span>' : ''}</td><td>${esc(b.date)}</td>
+                <td><button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="self-rollback" data-file="${esc(b.file)}" data-version="${esc(b.version)}">Zurück zu ${esc(b.version)}</button></td></tr>`).join('')}</tbody></table>`
+            : '<div class="gxtb-muted">Noch keine Sicherung – sie entsteht automatisch beim ersten Update über die Toolbox.</div>';
+        p.innerHTML = `
+          <p>Hier hältst du die GX-Toolbox selbst aktuell. Updates kommen signiert vom Update-Server und werden vor der Installation geprüft;
+             die jetzige Version wird vorher gesichert. Backups und Einstellungen bleiben immer unberührt.</p>
+          ${top}
+          <div class="gxtb-self-out"></div>
+          <div class="gxtb-card"><h4>Automatisch aktualisieren</h4>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
+              <input type="checkbox" data-act="self-auto" ${s.auto ? 'checked' : ''} style="margin-top:4px">
+              <span><b>Neue Versionen automatisch installieren</b><br>
+              <span class="gxtb-muted">Alle 6 Stunden wird nachgesehen (über die zeitgesteuerte Aufgabe bzw. beim Öffnen der Toolbox).
+                Zuletzt nachgesehen: ${esc(when(s.lastAutoCheck))}.
+                ${s.auto && !s.cronOk ? '<br><b>Hinweis:</b> Die zeitgesteuerte Aufgabe lief in den letzten Stunden nicht – dann wird nur beim Öffnen der Toolbox aktualisiert (siehe Reiter „Automatische Backups“ → Cronjob).' : ''}</span></span>
+            </label></div>
+          <div class="gxtb-card"><h4>Zurück zu einer früheren Version (Rollback)</h4>
+            <div class="gxtb-muted" style="margin-bottom:6px">Die letzten 3 Versionen werden bei jeder Aktualisierung gesichert. Nach einem Rollback wird die verlassene Version nicht automatisch wieder installiert.</div>
+            ${backups}</div>
+          <div class="gxtb-card"><h4>Per ZIP installieren</h4>
+            <div class="gxtb-muted" style="margin-bottom:6px">Für den Fall, dass der Update-Server nicht erreichbar ist. Die ZIP-Datei der GX-Toolbox auswählen.</div>
+            <input type="file" name="selfZip" accept=".zip" style="display:inline-block">
+            <button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="self-upload">Installieren</button></div>
+          <div class="gxtb-card"><h4>Verlauf</h4>${hist}</div>`;
+    }
+
+    async function selfRun(t, action, data, question) {
+        if (!confirm(question)) return;
+        const out = $('.gxtb-self-out', pane('self'));
+        t.disabled = true;
+        msg(out, 'info', 'Bitte warten …');
+        out.scrollIntoView({block: 'nearest'});
+        try {
+            const r = await api(action, data);
+            msg(out, 'ok', esc(r.message));
+            setTimeout(() => { location.href = location.pathname + '?tab=self'; }, 2500);
+        } catch (e) { msg(out, 'err', esc(e.message)); t.disabled = false; }
     }
 
     // ---------- Backups ----------
@@ -329,6 +401,24 @@
 
 
     // ---------- Gambio-Update ----------
+    function htaccessCard(h) {
+        if (!h || !h.template) return '';
+        const head = `<h3 style="margin-top:24px">.htaccess im Shop-Hauptverzeichnis</h3>`;
+        if (!h.outdated) return head + `<div class="gxtb-msg ok">✔ Aktuell (Version ${esc(String(h.current))}).</div>`;
+        const kept = [h.testshopBlock ? 'Testshop-Schutz (Passwort + noindex)' : '', h.ownRules ? `${h.ownRules} eigene Weiterleitung(en)/Regel(n)` : '']
+            .filter(Boolean).join(' und ');
+        return head + `<div class="gxtb-msg warn">
+            Veraltet: Version ${esc(String(h.current || 'unbekannt'))}, Gambio erwartet ${esc(String(h.expected))}.
+            Die Toolbox übernimmt Gambios Vorlage (<code>gm/seo_boost_an/.htaccess</code>)${kept ? ` und behält ${esc(kept)}` : ''}.
+            Vorher wird die alte Datei gesichert, danach die Startseite getestet – bei einem Serverfehler kommt automatisch die alte Datei zurück.
+            ${h.extra.length ? `<br><br><b>Diese Zeilen stehen nur in deiner alten Datei</b> (alte Gambio-Regeln oder eigene Anpassungen außerhalb des Abschnitts für eigene Regeln).
+              Sie fallen beim Aktualisieren weg, bleiben aber in der Sicherung:
+              <pre style="max-height:200px;overflow:auto;background:#fff;padding:8px;border:1px solid #ddd">${esc(h.extra.join('\n'))}</pre>
+              <label><input type="checkbox" name="htDrop"> Verstanden – trotzdem aktualisieren</label><br>` : '<br>'}
+            <button type="button" class="btn btn-primary btn-sm" data-act="ht-update" style="margin-top:8px">.htaccess jetzt aktualisieren</button>
+          </div>`;
+    }
+
     function renderUpdate(u) {
         upd = u;
         const p = pane('update'), pk = u.package, c = u.check;
@@ -381,7 +471,8 @@
               <div class="full gxtb-actions"><button type="button" class="btn btn-danger" data-act="upd-start" ${c && c.errors.length ? 'disabled' : ''}>Update auf v${esc(pk.to)} jetzt installieren</button></div>
             </div>
           </div>` : ''}
-          <div class="gxtb-upd-result"></div>`;
+          <div class="gxtb-upd-result"></div>
+          ${htaccessCard(u.htaccess)}`;
     }
 
     async function loadUpdate() {
@@ -406,7 +497,27 @@
         throw new Error('Upload unvollständig – bitte erneut versuchen.');
     }
 
-    function showUpdateResult(st) {
+    // Gambios eigene „Cache leeren“-Aktionen (wie Toolbox → Cache leeren → alle Einträge ausführen)
+    async function clearGambioCache(out) {
+        const base = cfg.apiUrl.replace(/\/gx-toolbox\/api$/, '') + '/admin.php?do=AdminCacheAjax';
+        const steps = [['page', 'Seiten-Cache (Theme/CSS)'], ['module', 'Modul-Cache'], ['category', 'Kategorien-Cache'],
+                       ['variant', 'Eigenschaften-Cache'], ['filter', 'Filter-Cache'], ['text', 'Textbausteine'],
+                       ['email', 'E-Mail-Vorlagen']];
+        const failed = [];
+        try { await api('updateFlags', {op: 'save'}); } catch (e) { /* weiter */ }
+        for (const [id, name] of steps) {
+            msg(out, 'info', `Cache wird neu aufgebaut: ${esc(name)} …`);
+            try {
+                const r = await fetch(`${base}&action=${id}&pageToken=${encodeURIComponent(cfg.pageToken || '')}`, {credentials: 'same-origin'});
+                const j = await r.json();
+                if (!j.success) failed.push(name);
+            } catch (e) { failed.push(name); }
+        }
+        try { await api('updateFlags', {op: 'restore'}); } catch (e) { /* weiter */ }
+        return failed;
+    }
+
+    function showUpdateResult(st, failed) {
         const out = $('.gxtb-upd-result', pane('update'));
         const r = st.result || {};
         if (st.status === 'done' && r.manual) {
@@ -414,8 +525,12 @@
                 öffnen, mit dem Admin-Zugang anmelden und das Update ausführen. Der Shop ist bis dahin offline.<br>
                 Danach: <button type="button" class="btn btn-primary btn-sm" data-act="upd-online">Shop wieder online schalten</button>`);
         } else if (st.status === 'done') {
-            msg(out, 'ok', `✔ Update auf <b>v${esc(r.version)}</b> fertig${r.safety ? ` (Sicherheitskopie: ${esc(r.safety)})` : ''}.<br>
-                Jetzt bitte: <b>diese Seite neu laden</b>, dann Toolbox → Cache leeren → alle Einträge ausführen (baut Theme/CSS neu) und Shop + Bestellablauf durchklicken.`);
+            msg(out, failed && failed.length ? 'warn' : 'ok', `✔ Update auf <b>v${esc(r.version)}</b> fertig${r.safety ? ` (Sicherheitskopie: ${esc(r.safety)})` : ''}.<br>
+                ${failed && failed.length
+                    ? `Cache leeren hat nicht ganz geklappt (${esc(failed.join(', '))}) – bitte Toolbox → Cache leeren → diese Einträge von Hand ausführen.`
+                    : 'Cache ist neu aufgebaut, configure-Dateien sind wieder schreibgeschützt.'}<br>
+                Jetzt bitte: <b>diese Seite neu laden</b>, Theme im Theme-Editor einmal öffnen und speichern, dann Shop + Bestellablauf durchklicken.
+                ${r.testshop ? '<br>Hinweis: Meldet Gambio im Testshop „robots.txt veraltet“, das <b>ignorieren und nicht aktualisieren</b> – die robots.txt sperrt den Testshop absichtlich für Suchmaschinen.' : ''}`);
         } else {
             msg(out, 'err', `Das Update wurde nicht fertig: ${esc(st.error || st.status)}
                 ${r.safety ? `<br>Zurück zum alten Stand: Reiter <a href="#" data-goto="backups">Backups</a> → „${esc(r.safety)}“ → Wiederherstellen (alles).` : ''}
@@ -431,6 +546,7 @@
             ov = await api('overview');
             cfg.csrf = ov.csrf;
             renderOverview();
+            if (!selfLoaded) loadSelf();
             renderBackups();
             renderAuto();
             if (!keepTs) renderTestshop();
@@ -444,15 +560,27 @@
         }
     }
 
+    // Reiter wechseln; ?tab=… in der Adresse (Menüpunkte links) wählt den Reiter beim Öffnen
+    const TABS = ['overview', 'backups', 'auto', 'testshop', 'update', 'self'];
+    function showTab(name) {
+        if (!TABS.includes(name)) name = 'overview';
+        if (name === 'update' && !updLoaded) loadUpdate();
+        if (name === 'self' && !selfLoaded) loadSelf();
+        $$('.gxtb-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+        $$('.gxtb-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === name));
+        const u = new URL(location.href);
+        if (u.searchParams.get('tab') !== name) {
+            u.searchParams.set('tab', name);
+            history.replaceState(null, '', u);
+        }
+    }
+
     root.addEventListener('click', async ev => {
         const t = ev.target.closest('[data-tab],[data-goto],[data-act],.gxtb-mode');
         if (!t) return;
         if (t.dataset.tab || t.dataset.goto) {
             ev.preventDefault();
-            const name = t.dataset.tab || t.dataset.goto;
-            if (name === 'update' && !updLoaded) loadUpdate();
-            $$('.gxtb-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-            $$('.gxtb-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === name));
+            showTab(t.dataset.tab || t.dataset.goto);
             return;
         }
         if (t.classList.contains('gxtb-mode')) {
@@ -531,9 +659,40 @@
                 if (!backup && !confirm('Wirklich OHNE Sicherheitskopie?\n\nGeht etwas schief, gibt es keinen einfachen Weg zurück.')) return;
                 if (!confirm('Update auf v' + upd.package.to + ' jetzt installieren?\n\nDer Shop ist währenddessen offline. Bitte dieses Fenster offen lassen.')) return;
                 const st = await startJob('updateStart', {backup, confirm: ($('input[name=confirm]', p) || {}).value || ''});
-                if (st) showUpdateResult(st);
+                let failed = null;
+                if (st && st.status === 'done' && !(st.result || {}).manual) failed = await clearGambioCache($('.gxtb-upd-result', p));
+                if (st) showUpdateResult(st, failed);
                 break;
             }
+            case 'ht-update': {
+                const p = pane('update'), drop = $('input[name=htDrop]', p);
+                if (drop && !drop.checked) { alert('Bitte erst die Zeilen prüfen und „Verstanden – trotzdem aktualisieren“ anhaken.'); return; }
+                if (!confirm('.htaccess jetzt auf Gambios aktuelle Vorlage bringen?\n\nDie alte Datei wird vorher gesichert.')) return;
+                t.disabled = true;
+                try { const r = await api('htaccessUpdate', {dropExtra: drop ? 1 : 0}); alert(r.message); } catch (e) { alert(e.message); }
+                await loadUpdate();
+                break;
+            }
+            case 'self-update':
+                await selfRun(t, 'selfUpdate', {}, 'GX-Toolbox jetzt aktualisieren?\n\nDie jetzige Version wird vorher gesichert.');
+                break;
+            case 'self-rollback':
+                await selfRun(t, 'selfRollback', {file: t.dataset.file}, `Zurück zu Version ${t.dataset.version}?\n\nDie jetzige Version wird vorher ebenfalls gesichert.`);
+                break;
+            case 'self-upload': {
+                const f = $('input[name=selfZip]', pane('self')).files[0];
+                if (!f) { alert('Bitte zuerst die ZIP-Datei auswählen.'); return; }
+                await selfRun(t, 'selfUpload', {zip: f}, `„${f.name}“ installieren?\n\nDie jetzige Version wird vorher gesichert.`);
+                break;
+            }
+            case 'self-auto':
+                try { const r = await api('saveSelfSettings', {auto: t.checked ? 1 : 0}); alert(r.message); }
+                catch (e) { alert(e.message); t.checked = !t.checked; }
+                break;
+            case 'extra':
+                try { const r = await api('setExtra', {key: t.dataset.key, on: t.checked ? 1 : 0}); alert(r.message + ' Wirkt beim nächsten Seitenaufruf im Admin.'); }
+                catch (e) { alert(e.message); t.checked = !t.checked; }
+                break;
             case 'upd-online':
                 try { const r = await api('setOnline'); alert(r.message); await load(); } catch (e) { alert(e.message); }
                 break;
@@ -562,4 +721,5 @@
 
     if (cfg.error) return;
     load();
+    { const t0 = new URL(location.href).searchParams.get('tab'); if (t0 && t0 !== 'overview') showTab(t0); }
 })();

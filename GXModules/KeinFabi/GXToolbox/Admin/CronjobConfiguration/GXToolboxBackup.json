@@ -1,0 +1,34 @@
+{
+    "name": "GXToolboxBackup",
+    "title": "gxtoolbox_cronjob.cronjob_title",
+    "configuration": {
+        "active": {
+            "name": "active",
+            "type": "checkbox",
+            "label": "gxtoolbox_cronjob.cronjob_label_activate",
+            "defaultValue": false
+        },
+        "interval": {
+            "name": "interval",
+            "type": "select",
+            "label": "gxtoolbox_cronjob.label_interval",
+            "defaultValue": "* * * * *",
+            "values": [
+                {
+                    "value": "* * * * *",
+                    "text": "gxtoolbox_cronjob.every_minute"
+                },
+                {
+                    "value": "*/5 * * * *",
+                    "text": "gxtoolbox_cronjob.every_5_minutes"
+                }
+            ]
+        },
+        "sortOrder": {
+            "name": "sort-order",
+            "type": "hidden",
+            "label": "",
+            "defaultValue": "95"
+        }
+    }
+}

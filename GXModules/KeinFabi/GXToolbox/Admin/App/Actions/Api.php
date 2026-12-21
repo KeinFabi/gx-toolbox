@@ -19,6 +19,8 @@ use GXModules\KeinFabi\GXToolbox\Engine\Shop;
 use GXModules\KeinFabi\GXToolbox\Engine\Storage;
 use GXModules\KeinFabi\GXToolbox\Engine\TestshopJob;
 use GXModules\KeinFabi\GXToolbox\Engine\Update;
+use GXModules\KeinFabi\GXToolbox\Engine\Htaccess;
+use GXModules\KeinFabi\GXToolbox\Engine\SelfUpdate;
 use GXModules\KeinFabi\GXToolbox\Engine\ToolboxException;
 use GXModules\KeinFabi\GXToolbox\Engine\Util;
 
@@ -105,6 +107,10 @@ class Api extends AdminModuleAction
                 'lastTick'     => (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0),
             ],
             'testshops' => $testshops,
+            'extras'    => [
+                'hidePaypal3Notice' => (string)$db->conf('modules/KeinFabiGXToolbox/hidePaypal3Notice') === '1',
+                'paypal3Installed'  => in_array('paypal3.php', explode(';', (string)$db->conf('configuration/MODULE_PAYMENT_INSTALLED')), true),
+            ],
             'csrf'      => self::csrf(),
         ];
     }
@@ -192,16 +198,22 @@ class Api extends AdminModuleAction
             'keepMonthly'  => $int($a['keepMonthly'] ?? 6, 0, 36, 6),
         ];
         $st->saveSettings($set);
-        // Zeitgesteuerte Aufgabe in Gambio passend ein-/ausschalten
+        self::syncCron($set);
+        return ['message' => $set['auto']['active'] ? 'Gespeichert – automatische Backups sind AN.' : 'Gespeichert – automatische Backups sind aus.'];
+    }
+
+    /** Gambios zeitgesteuerte Aufgabe läuft, wenn automatische Backups ODER automatische Modul-Updates an sind */
+    private static function syncCron(array $set): void
+    {
+        $on = !empty($set['auto']['active']) || !empty($set['selfUpdate']['auto']);
         $db = (new Shop(self::shopRoot()))->connect();
-        foreach (['active' => $set['auto']['active'] ? 'true' : 'false', 'interval' => '* * * * *'] as $k => $v) {
+        foreach (['active' => $on ? 'true' : 'false', 'interval' => '* * * * *'] as $k => $v) {
             if ($k === 'interval' && $db->conf("cronjobs/GXToolboxBackup/interval") !== null) {
                 continue;
             }
             $db->q("INSERT INTO gx_configurations (`key`,`value`) VALUES (" . $db->s("cronjobs/GXToolboxBackup/$k") . ',' . $db->s($v)
                    . ') ON DUPLICATE KEY UPDATE `value`=VALUES(`value`)');
         }
-        return ['message' => $set['auto']['active'] ? 'Gespeichert – automatische Backups sind AN.' : 'Gespeichert – automatische Backups sind aus.'];
     }
 
     private function doRunScheduler(array $in): array
@@ -244,7 +256,20 @@ class Api extends AdminModuleAction
             'shopVersion' => $shop->version(),
             'php'         => PHP_VERSION,
             'host'        => preg_replace('/:\d+$/', '', $shop->host),
+            'htaccess'    => array_diff_key(Htaccess::plan(self::shopRoot()), ['new' => 1]),
         ]];
+    }
+
+    /** .htaccess auf Gambios aktuelle Vorlage bringen (eigene Regeln + Testshop-Block bleiben) */
+    private function doHtaccessUpdate(array $in): array
+    {
+        $shop = new Shop(self::shopRoot());
+        $r    = Htaccess::apply($shop->root, $shop->url, !empty($in['dropExtra']) && $in['dropExtra'] !== 'false');
+        return ['message' => '.htaccess ist jetzt auf Version ' . $r['version'] . '. Sicherung der alten Datei: ' . $r['backup']
+                             . ($r['ownRules'] ? " · {$r['ownRules']} eigene Regel(n) übernommen" : '')
+                             . ($r['testshopBlock'] ? ' · Testshop-Schutz übernommen' : '')
+                             . ($r['dropped'] ? ' · ' . count($r['dropped']) . ' alte Zeile(n) entfernt (stehen in der Sicherung)' : '')
+                             . " · Startseite: HTTP {$r['code']}."];
     }
 
     private function doUpdateFetch(array $in): array
@@ -295,6 +320,133 @@ class Api extends AdminModuleAction
             return $this->newJob('fetch', ['url' => '', 'upload' => $name]);
         }
         return ['have' => $have];
+    }
+
+    /**
+     * Gambios Merker für die Nacharbeiten nach einem Update (cache/execute_post_update_…) dürfen beim
+     * Cache-Leeren nicht verloren gehen: vorher merken ('save'), danach fehlende wieder anlegen ('restore').
+     */
+    private function doUpdateFlags(array $in): array
+    {
+        $cache = self::shopRoot() . '/cache';
+        $mem   = Update::dir(self::storage()) . '/flags.json';
+        $names = ['execute_post_update_shop_extenders', 'execute_post_update_admin_extenders', 'update_shop_offline_page_css.flag'];
+        if (($in['op'] ?? '') === 'save') {
+            Util::writeJson($mem, array_values(array_filter($names, static fn($n) => is_file("$cache/$n"))));
+            return [];
+        }
+        $back = 0;
+        foreach (Util::json($mem) as $n) {
+            if (in_array($n, $names, true) && !is_file("$cache/$n") && @touch("$cache/$n")) {
+                $back++;
+            }
+        }
+        @unlink($mem);
+        return ['restored' => $back];
+    }
+
+    // ---------- Modul-Update (die Toolbox aktualisiert sich selbst) ----------
+    private function doSelfInfo(array $in): array
+    {
+        $st = self::storage();
+        // automatische Aktualisierung auch beim Öffnen der Toolbox (falls der Zeitplaner nicht läuft)
+        if (!Job::running($st) && ($msg = SelfUpdate::autoTick($st)) !== null) {
+            return ['self' => ['autoInstalled' => $msg]];
+        }
+        $r = ['current' => ShowPage::VERSION, 'backups' => SelfUpdate::backups($st), 'history' => SelfUpdate::history($st),
+              'auto' => !empty($st->settings()['selfUpdate']['auto']), 'lastAutoCheck' => SelfUpdate::lastAutoCheck($st),
+              'skipped' => SelfUpdate::skipped($st),
+              'cronOk' => time() - (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0) < 3 * 3600, 'feed' => SelfUpdate::FEED];
+        try {
+            $r['check'] = SelfUpdate::check(ShowPage::VERSION);
+        } catch (ToolboxException $e) {
+            $r['checkError'] = $e->getMessage();
+        }
+        return ['self' => $r];
+    }
+
+    private function doSaveSelfSettings(array $in): array
+    {
+        $st  = self::storage();
+        $set = $st->settings();
+        $set['selfUpdate']['auto'] = !empty($in['auto']) && $in['auto'] !== 'false' && $in['auto'] !== '0';
+        $st->saveSettings($set);
+        self::syncCron($set);
+        return ['message' => $set['selfUpdate']['auto']
+            ? 'Automatische Aktualisierung ist AN – neue Versionen werden alle paar Stunden gesucht und installiert.'
+            : 'Automatische Aktualisierung ist aus.'];
+    }
+
+    private function selfGuard(): \GXModules\KeinFabi\GXToolbox\Engine\Storage
+    {
+        $st = self::storage();
+        if (Job::running($st)) {
+            throw new ToolboxException('Es läuft gerade ein Auftrag (Backup/Update) – bitte warten, bis er fertig ist.');
+        }
+        return $st;
+    }
+
+    private static function selfMsg(array $r, string $how = 'manuell'): array
+    {
+        SelfUpdate::log(self::storage(), $how, true, "Sicherung der vorherigen Version: {$r['backup']}", $r['from'], $r['to']);
+        return ['message' => "GX-Toolbox ist jetzt auf Version {$r['to']} (vorher {$r['from']}, gesichert als {$r['backup']}). Die Seite wird neu geladen."];
+    }
+
+    private function doSelfUpdate(array $in): array
+    {
+        try {
+            $st = $this->selfGuard();
+            SelfUpdate::skip($st, '');
+            return self::selfMsg(SelfUpdate::updateFromServer($st, ShowPage::VERSION));
+        } catch (ToolboxException $e) {
+            SelfUpdate::log(self::storage(), 'manuell', false, $e->getMessage(), ShowPage::VERSION);
+            throw $e;
+        }
+    }
+
+    private function doSelfUpload(array $in): array
+    {
+        $st = $this->selfGuard();
+        $f  = $_FILES['zip'] ?? null;
+        if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
+            throw new ToolboxException('Upload fehlgeschlagen (Fehler ' . ($f['error'] ?? '?') . ').');
+        }
+        if (!preg_match('/\.zip$/i', (string)$f['name']) || $f['size'] > 20 * 1024 * 1024) {
+            throw new ToolboxException('Bitte die ZIP-Datei der GX-Toolbox auswählen.');
+        }
+        $p = SelfUpdate::dir($st) . '/upload.zip';
+        if (!move_uploaded_file($f['tmp_name'], $p)) {
+            throw new ToolboxException('Kann die Datei nicht speichern.');
+        }
+        try {
+            return self::selfMsg(SelfUpdate::install($st, $p, ShowPage::VERSION), 'ZIP-Upload');
+        } finally {
+            @unlink($p);
+        }
+    }
+
+    private function doSelfRollback(array $in): array
+    {
+        $st = $this->selfGuard();
+        $r  = SelfUpdate::rollback($st, (string)($in['file'] ?? ''), ShowPage::VERSION);
+        if (version_compare($r['from'], $r['to'], '>')) {
+            SelfUpdate::skip($st, $r['from']);      // sonst spielt die automatische Aktualisierung sie gleich wieder ein
+        }
+        return self::selfMsg($r, 'Rollback');
+    }
+
+    /** Zusatzfunktionen ein-/ausschalten */
+    private function doSetExtra(array $in): array
+    {
+        $allowed = ['hidePaypal3Notice'];
+        $key     = (string)($in['key'] ?? '');
+        if (!in_array($key, $allowed, true)) {
+            throw new ToolboxException('Unbekannte Zusatzfunktion.');
+        }
+        $on = !empty($in['on']) && $in['on'] !== 'false' && $in['on'] !== '0';
+        (new Shop(self::shopRoot()))->connect()->putConf("modules/KeinFabiGXToolbox/$key", $on ? '1' : '0');
+        Util::clearModuleCaches(self::shopRoot());   // Gambio merkt sich Überladungen im Cache -> neu einlesen lassen
+        return ['message' => $on ? 'Eingeschaltet.' : 'Ausgeschaltet.'];
     }
 
     private function doUpdateDiscard(array $in): array

@@ -1,7 +1,7 @@
 # GX-Toolbox by KeinFabi – Admin-Modul für Gambio
 
 Backups, automatische Backups, Wiederherstellung, Testshop und Gambio-Updates per Knopfdruck direkt im Gambio-Admin.
-Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.1 (mit Update-Service).
+Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.8 (mit Update-Service).
 
 ## Installation (ca. 2 Minuten)
 
@@ -9,7 +9,8 @@ Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.1 (mit Upd
    (es kommt nur `GXModules/KeinFabi/GXToolbox` dazu, nichts wird überschrieben).
 2. Im Admin: **Module → Modul-Center → „GX-Toolbox (Backups & Testshop)“ → Installieren**.
 3. **Toolbox → Cache leeren → „Textbausteine“** leeren, damit der Menüeintrag beschriftet ist.
-4. Aufrufen unter **Werkzeuge → GX-Toolbox**.
+4. Aufrufen über den eigenen Menüpunkt **GX-Toolbox** links im Admin (Unterpunkte: Übersicht, Backups,
+   Automatische Backups, Testshop, Gambio-Update).
 
 ## Automatische Backups einschalten
 
@@ -23,7 +24,7 @@ Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.1 (mit Upd
 ## Gambio-Update einspielen (Reiter „Gambio-Update“)
 
 1. **Immer zuerst im Testshop.** Die Toolbox wird beim Erstellen des Testshops mitkopiert, also dort unter
-   Werkzeuge → GX-Toolbox genauso bedienen.
+   GX-Toolbox (Menü links) genauso bedienen.
 2. Auf <https://www.gambio-support.de/de/downloads> anmelden, beim passenden Paket („Update von vX auf vY“)
    mit der rechten Maustaste auf den Download-Button → **„Adresse des Links kopieren“**.
 3. In der Toolbox einfügen → **Herunterladen**. Der Server lädt das Paket selbst (fortsetzbar, nur von
@@ -46,7 +47,9 @@ Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.1 (mit Upd
    5. Shop wieder online.
 
    Im Live-Shop muss zur Bestätigung die Shop-Domain eingetippt werden.
-6. Danach: Admin → Toolbox → Cache leeren → alle Einträge, dann Shop und Bestellablauf durchklicken.
+6. Danach leert die Toolbox den Cache automatisch. Theme im Theme-Editor einmal öffnen und speichern, dann Shop und
+   Bestellablauf durchklicken. Im Testshop die Gambio-Meldung „robots.txt veraltet“ ignorieren (nicht aktualisieren).
+   Die `.htaccess` bringt die Toolbox selbst auf Gambios neue Vorlage (siehe Reiter „Gambio-Update“ → „.htaccess“).
 
 Ist die Kommandozeile beim Hoster gesperrt, spielt die Toolbox nur die Dateien ein und zeigt den Link zu
 `/gambio_updater/`. Dort mit dem Admin-Zugang anmelden, das Update ausführen und danach in der Toolbox
@@ -101,6 +104,29 @@ werden **nicht** automatisch gelöscht. Vorher die automatischen Backups ausscha
 
 ## Versionen
 
+- **1.1.8:** Eigener Reiter und Menüpunkt „GX-Toolbox aktualisieren“ (neben „Gambio-Update“): neue Version per Klick,
+  **automatische Aktualisierung** (alle 6 Stunden, über die zeitgesteuerte Aufgabe oder beim Öffnen der Toolbox),
+  **Rollback** auf eine der letzten 3 gesicherten Versionen (die verlassene Version wird danach nicht automatisch
+  wieder installiert), ZIP-Upload und Verlauf.
+- **1.1.7:** Die Toolbox aktualisiert sich selbst: Übersicht → „GX-Toolbox aktualisieren“ (vom Update-Server
+  updates.keinfabi.de oder per ZIP-Upload). Pakete vom Server sind mit Ed25519 signiert und werden nur nach
+  bestandener Prüfung installiert. Die vorherige Version wird gesichert (die letzten 3), ein Klick führt zurück.
+  Backups und Einstellungen bleiben unberührt. Voraussetzung: Modulordner gehört dem Webserver-Benutzer
+  (`chown -R www-data:www-data GXModules/KeinFabi`).
+- **1.1.6:** Nach einem Modul-Update löscht die Toolbox Gambios Menü- und Modul-Caches selbst (eigener Menüpunkt und
+  PayPal-Zusatzfunktion greifen sofort).
+- **1.1.5:** Zusatzfunktion (Übersicht → „Zusatzfunktionen“): Gambios Dauerhinweis „Dein PayPal-Modul ist veraltet“
+  ausblenden. Das PayPal3-Modul bleibt installiert und funktioniert weiter. Im Testshop automatisch eingeschaltet.
+- **1.1.4:** .htaccess wird nach Gambio-Updates auf die neue Vorlage gebracht (eigene Regeln + Testshop-Schutz bleiben).
+- **1.1.3:** Eigener Hauptpunkt „GX-Toolbox“ im Admin-Menü mit Unterpunkten für jeden Reiter (wie bei Werbe-Markt).
+  Nach einem Modul-Update baut die Toolbox Menü und Textbausteine beim ersten Öffnen selbst neu auf.
+  `.htaccess` wird nach einem Gambio-Update auf die neue Vorlage gebracht: Testshop-Schutz und eigene Regeln
+  (Abschnitt „Put your own Redirects and Rewrites here“) bleiben, vorher Sicherung `.htaccess.gxtb-DATUM`,
+  danach Selbsttest der Startseite mit automatischem Zurücksetzen bei Serverfehler. Stehen sonstige eigene Zeilen
+  in der alten Datei, zeigt der Reiter „Gambio-Update“ sie an und fragt vorher.
+- **1.1.2:** Nach dem Update leert die Toolbox den Cache selbst (wie „Cache leeren → alle Einträge“) und setzt die
+  configure-Dateien wieder auf 444, die Gambios Updater auf 0777 stellt. Im Testshop Hinweis: „robots.txt veraltet“
+  ignorieren.
 - **1.1.1:** Behoben: Große Backups (ab ca. 2–3 GB) brachen nach „Dateien gepackt“ mit „Keine Verbindung zum
   Server: Zugriff verweigert“ ab, weil der Zwischenstand der Prüfsumme die Auftragsdatei unlesbar machte.
   Platzprüfung vor dem Update zählt jetzt die Shop-Dateien mit und prüft auch den Backup-Speicherort.

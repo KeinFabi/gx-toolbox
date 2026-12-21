@@ -1,0 +1,46 @@
+[
+    {
+        "id": "BOX_HEADING_GXTOOLBOX",
+        "sort": 260,
+        "class": "fa fa-shield",
+        "title": "gxtoolbox.menu_title",
+        "items": [
+            {
+                "sort": 10,
+                "link": "gx-toolbox",
+                "link_param": "tab=overview",
+                "title": "gxtoolbox.menu_overview"
+            },
+            {
+                "sort": 20,
+                "link": "gx-toolbox",
+                "link_param": "tab=backups",
+                "title": "gxtoolbox.menu_backups"
+            },
+            {
+                "sort": 30,
+                "link": "gx-toolbox",
+                "link_param": "tab=auto",
+                "title": "gxtoolbox.menu_auto"
+            },
+            {
+                "sort": 40,
+                "link": "gx-toolbox",
+                "link_param": "tab=testshop",
+                "title": "gxtoolbox.menu_testshop"
+            },
+            {
+                "sort": 50,
+                "link": "gx-toolbox",
+                "link_param": "tab=update",
+                "title": "gxtoolbox.menu_update"
+            },
+            {
+                "sort": 60,
+                "link": "gx-toolbox",
+                "link_param": "tab=self",
+                "title": "gxtoolbox.menu_self"
+            }
+        ]
+    }
+]
