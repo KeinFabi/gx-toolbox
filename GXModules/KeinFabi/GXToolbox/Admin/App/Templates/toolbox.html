@@ -20,18 +20,25 @@
     <ul class="gxtb-tabs" role="tablist">
         <li><button type="button" data-tab="overview" class="active">Übersicht</button></li>
         <li><button type="button" data-tab="backups">Backups</button></li>
-        <li><button type="button" data-tab="auto">Automatische Backups</button></li>
         <li><button type="button" data-tab="testshop">Testshop</button></li>
         <li><button type="button" data-tab="health">Zustand &amp; Sicherheit</button></li>
+        <li><button type="button" data-tab="extras">Zusatzfunktionen</button></li>
         <li><button type="button" data-tab="update">Gambio-Update</button></li>
         <li><button type="button" data-tab="self">GX-Toolbox aktualisieren</button></li>
     </ul>
 
     <section data-pane="overview" class="gxtb-pane active"><div class="gxtb-loading">Lade …</div></section>
-    <section data-pane="backups" class="gxtb-pane"></section>
-    <section data-pane="auto" class="gxtb-pane"></section>
+    <section data-pane="backups" class="gxtb-pane">
+        <div class="gxtb-subnav">Springen zu: <a href="#" data-jump="gxtb-sec-list">Vorhandene Backups</a> · <a href="#" data-jump="gxtb-sec-auto">Automatische Backups</a> · <a href="#" data-jump="gxtb-sec-remote">Externer Speicher</a></div>
+        <div id="gxtb-sec-list" class="gxtb-b-list"></div>
+        <h3 id="gxtb-sec-auto" class="gxtb-sec">Automatische Backups</h3>
+        <div data-pane="auto"></div>
+        <h3 id="gxtb-sec-remote" class="gxtb-sec">Externer Speicher</h3>
+        <div class="gxtb-remote"></div>
+    </section>
     <section data-pane="testshop" class="gxtb-pane"></section>
     <section data-pane="health" class="gxtb-pane"><div class="gxtb-loading">Prüfe …</div></section>
+    <section data-pane="extras" class="gxtb-pane"><div class="gxtb-loading">Lade …</div></section>
     <section data-pane="update" class="gxtb-pane"><div class="gxtb-loading">Lade …</div></section>
     <section data-pane="self" class="gxtb-pane"><div class="gxtb-loading">Suche nach neuer Version …</div></section>
 

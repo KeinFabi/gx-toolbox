@@ -18,12 +18,6 @@
                 "title": "gxtoolbox.menu_backups"
             },
             {
-                "sort": 30,
-                "link": "gx-toolbox",
-                "link_param": "tab=auto",
-                "title": "gxtoolbox.menu_auto"
-            },
-            {
                 "sort": 40,
                 "link": "gx-toolbox",
                 "link_param": "tab=testshop",
@@ -34,6 +28,12 @@
                 "link": "gx-toolbox",
                 "link_param": "tab=health",
                 "title": "gxtoolbox.menu_health"
+            },
+            {
+                "sort": 47,
+                "link": "gx-toolbox",
+                "link_param": "tab=extras",
+                "title": "gxtoolbox.menu_extras"
             },
             {
                 "sort": 50,

@@ -11,5 +11,6 @@ $t_language_text_section_content_array = [
     'menu_update' => 'Gambio update',
     'menu_self' => 'Update GX-Toolbox',
     'menu_health' => 'Health & security',
+    'menu_extras' => 'Extras',
     'page_title'  => 'GX-Toolbox by KeinFabi',
 ];

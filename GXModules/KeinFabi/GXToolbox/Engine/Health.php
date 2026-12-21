@@ -101,7 +101,7 @@ final class Health
             return self::item('disk', 'Speicherplatz', 'error', $text, 'Sehr knapp: Backups und Updates können fehlschlagen. Alte Backups löschen oder extern speichern, „Aufräumen“ nutzen.');
         }
         if ($pct < 10) {
-            return self::item('disk', 'Speicherplatz', 'warn', $text, 'Wird knapp – unter „Aufräumen“ und bei den Backups nachsehen.');
+            return self::item('disk', 'Speicherplatz', 'warn', $text, 'Wird knapp – unter „Zusatzfunktionen → Aufräumen“ und bei den Backups nachsehen.');
         }
         return self::item('disk', 'Speicherplatz', 'ok', $text);
     }
@@ -153,7 +153,7 @@ final class Health
     {
         $h = Scheduler::health($st, $shop);
         $lvl = ['ok' => 'ok', 'warn' => 'warn', 'error' => 'error'][$h['level']] ?? 'info';
-        return self::item('backup', 'Backups', $lvl, $h['text'], $lvl !== 'ok' ? 'Reiter „Backups“ bzw. „Automatische Backups“.' : '');
+        return self::item('backup', 'Backups', $lvl, $h['text'], $lvl !== 'ok' ? 'Reiter „Backups“.' : '');
     }
 
     private static function cOffsite(Storage $st, Shop $shop, bool $isTest): ?array
@@ -181,7 +181,7 @@ final class Health
         $last = (int)(Util::json(Scheduler::stateFile($st))['lastTick'] ?? 0);
         if (time() - $last > 3 * 3600) {
             return self::item('cron', 'Zeitplaner', 'warn', $last ? 'Zuletzt gelaufen: ' . date('d.m.Y H:i', $last) : 'Noch nie gelaufen.',
-                              'Automatische Backups/Updates brauchen den Cronjob – Reiter „Automatische Backups“.');
+                              'Automatische Backups/Updates brauchen den Cronjob – Reiter „Backups“ → „Automatische Backups“.');
         }
         return self::item('cron', 'Zeitplaner', 'ok', 'Läuft (zuletzt ' . date('H:i', $last) . ' Uhr).');
     }
@@ -202,10 +202,10 @@ final class Health
         $root = $shop->root;
         if (is_dir("$root/gambio_installer")) {
             return self::item('installer', 'Installations-Ordner', 'error', 'Der Ordner „gambio_installer“ liegt noch im Shop.',
-                              'Sicherheitsrisiko: Darüber lässt sich der Shop neu einrichten. Den Ordner per FTP löschen (oder unter „Aufräumen“).');
+                              'Sicherheitsrisiko: Darüber lässt sich der Shop neu einrichten. Den Ordner per FTP löschen (oder unter „Zusatzfunktionen → Aufräumen“).');
         }
         if (is_file("$root/gxtoolbox-installer.php")) {
-            return self::item('installer', 'Installations-Datei', 'warn', 'gxtoolbox-installer.php liegt noch im Shop.', 'Wird nicht mehr gebraucht – unter „Aufräumen“ löschen.');
+            return self::item('installer', 'Installations-Datei', 'warn', 'gxtoolbox-installer.php liegt noch im Shop.', 'Wird nicht mehr gebraucht – unter „Zusatzfunktionen → Aufräumen“ löschen.');
         }
         return null;
     }
@@ -265,7 +265,7 @@ final class Health
     {
         $size = Cleanup::dirSize($shop->root . '/cache', microtime(true) + 5);
         if ($size > 3 * 1073741824) {
-            return self::item('cache', 'Cache', 'warn', 'Cache belegt ' . Util::hsize((float)$size) . '.', 'Unter „Aufräumen“ leeren.');
+            return self::item('cache', 'Cache', 'warn', 'Cache belegt ' . Util::hsize((float)$size) . '.', 'Unter „Zusatzfunktionen → Aufräumen“ leeren.');
         }
         return self::item('cache', 'Cache', 'ok', 'Cache belegt ' . Util::hsize((float)$size) . '.');
     }
@@ -285,7 +285,7 @@ final class Health
         }
         $txt = 'Protokolle belegen ' . Util::hsize((float)$size) . ($recent ? ", $recent Fehlerprotokoll(e) in den letzten 24 Std. geändert" : '');
         if ($size > 1073741824) {
-            return self::item('logs', 'Protokolle', 'warn', $txt, 'Unter „Aufräumen“ alte Protokolle löschen.');
+            return self::item('logs', 'Protokolle', 'warn', $txt, 'Unter „Zusatzfunktionen → Aufräumen“ alte Protokolle löschen.');
         }
         return self::item('logs', 'Protokolle', $recent ? 'info' : 'ok', $txt, $recent ? 'Bei Problemen im Ordner logs/ die neuesten Fehlerprotokolle ansehen.' : '');
     }
@@ -294,7 +294,7 @@ final class Health
     {
         $off = (string)$shop->connect()->conf('gm_configuration/GM_SHOP_OFFLINE') === 'checked';
         if ($off && !$isTest) {
-            return self::item('offline', 'Shop-Status', 'warn', 'Der Shop ist offline – Kunden sehen die Wartungsseite.', 'Im Admin unter Shop-Einstellungen wieder online schalten.');
+            return self::item('offline', 'Shop-Status', 'warn', 'Der Shop ist offline – Kunden sehen die Wartungsseite.', 'Unter „Zusatzfunktionen → Wartungsmodus“ wieder online schalten.');
         }
         return null;
     }

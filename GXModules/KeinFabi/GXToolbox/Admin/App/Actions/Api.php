@@ -25,6 +25,7 @@ use GXModules\KeinFabi\GXToolbox\Engine\Remote;
 use GXModules\KeinFabi\GXToolbox\Engine\Health;
 use GXModules\KeinFabi\GXToolbox\Engine\Integrity;
 use GXModules\KeinFabi\GXToolbox\Engine\Cleanup;
+use GXModules\KeinFabi\GXToolbox\Engine\Extras;
 use GXModules\KeinFabi\GXToolbox\Engine\ToolboxException;
 use GXModules\KeinFabi\GXToolbox\Engine\Util;
 
@@ -615,6 +616,52 @@ class Api extends AdminModuleAction
         }
         $r->deleteBackup($name, $files);
         return ['message' => "Extern gelöscht: $name"];
+    }
+
+    // ---------- Zusatzfunktionen ----------
+    private function doExtrasInfo(array $in): array
+    {
+        $shop = new Shop(self::shopRoot());
+        $db   = $shop->connect();
+        return ['extras' => [
+            'hidePaypal3Notice' => (string)$db->conf('modules/KeinFabiGXToolbox/hidePaypal3Notice') === '1',
+            'paypal3Installed'  => in_array('paypal3.php', explode(';', (string)$db->conf('configuration/MODULE_PAYMENT_INSTALLED')), true),
+            'offline'           => Extras::isOffline($db),
+            'logs'              => Extras::logs($shop->root),
+            'system'            => Extras::systemInfo($shop, self::storage(), ShowPage::VERSION),
+        ]];
+    }
+
+    private function doSetMaintenance(array $in): array
+    {
+        $off = !empty($in['off']) && $in['off'] !== 'false' && $in['off'] !== '0';
+        Extras::setOffline((new Shop(self::shopRoot()))->connect(), $off);
+        return ['message' => $off ? 'Der Shop ist jetzt OFFLINE – Kunden sehen die Wartungsseite, angemeldete Admins kommen weiter rein.'
+                                  : 'Der Shop ist wieder online.'];
+    }
+
+    private function doCacheWarm(array $in): array
+    {
+        return Extras::warm(new Shop(self::shopRoot()), microtime(true) + 40);
+    }
+
+    private function doDbScan(array $in): array
+    {
+        return Extras::dbScan((new Shop(self::shopRoot()))->connect());
+    }
+
+    private function doDbOptimize(array $in): array
+    {
+        if (Job::running(self::storage())) {
+            throw new ToolboxException('Es läuft gerade ein Auftrag (z.B. ein Backup) – bitte danach optimieren.');
+        }
+        @set_time_limit(300);
+        return ['message' => Extras::dbOptimize((new Shop(self::shopRoot()))->connect(), (string)($in['table'] ?? ''))];
+    }
+
+    private function doLogTail(array $in): array
+    {
+        return ['text' => Extras::tail(self::shopRoot(), (string)($in['name'] ?? ''))];
     }
 
     /** Zusatzfunktionen ein-/ausschalten */

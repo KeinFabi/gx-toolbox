@@ -9,6 +9,7 @@
     let upd = null, updLoaded = false;   // Gambio-Update
     let selfLoaded = false;              // GX-Toolbox aktualisieren
     let healthLoaded = false;            // Zustand & Sicherheit
+    let extrasLoaded = false;            // Zusatzfunktionen
 
     // ---------- Helfer ----------
     const $ = (sel, el = root) => el.querySelector(sel);
@@ -133,15 +134,7 @@
           <button type="button" class="btn btn-primary" data-act="backup" data-type="voll">Jetzt Komplett-Backup erstellen</button>
           <button type="button" class="btn btn-outline-secondary btn-default" data-goto="testshop">Testshop erstellen</button>
           <button type="button" class="btn btn-outline-secondary btn-default" data-goto="auto">Automatische Backups einstellen</button>
-        </div>
-        <div class="gxtb-card"><h4>Zusatzfunktionen</h4>
-          <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
-            <input type="checkbox" data-act="extra" data-key="hidePaypal3Notice" ${ov.extras && ov.extras.hidePaypal3Notice ? 'checked' : ''} style="margin-top:4px">
-            <span><b>Hinweis „Dein PayPal-Modul ist veraltet“ ausblenden</b><br>
-              <span class="gxtb-muted">Nur der Hinweis verschwindet – das PayPal3-Modul bleibt installiert und funktioniert wie bisher.
-              ${ov.extras && ov.extras.paypal3Installed ? 'PayPal3 ist in diesem Shop installiert.' : 'PayPal3 ist in diesem Shop nicht installiert (dann erscheint der Hinweis ohnehin nicht).'}
-              Gambio stellt PayPal3 ein – der Umstieg auf PayPal über den Gambio Payment Hub bleibt nötig.</span></span>
-          </label>
+          <button type="button" class="btn btn-outline-secondary btn-default" data-goto="extras">Zusatzfunktionen</button>
         </div>
         <div class="gxtb-card"><h4>So funktioniert die GX-Toolbox</h4>
           <ul style="margin:0;padding-left:18px">
@@ -190,7 +183,7 @@
               <span><b>Neue Versionen automatisch installieren</b><br>
               <span class="gxtb-muted">Alle 15 Minuten wird kurz nachgesehen (über die zeitgesteuerte Aufgabe bzw. beim Öffnen der Toolbox) – neue Versionen sind so spätestens nach einer Viertelstunde da.
                 Zuletzt nachgesehen: ${esc(when(s.lastAutoCheck))}.
-                ${s.auto && !s.cronOk ? '<br><b>Hinweis:</b> Die zeitgesteuerte Aufgabe lief in den letzten Stunden nicht – dann wird nur beim Öffnen der Toolbox aktualisiert (siehe Reiter „Automatische Backups“ → Cronjob).' : ''}</span></span>
+                ${s.auto && !s.cronOk ? '<br><b>Hinweis:</b> Die zeitgesteuerte Aufgabe lief in den letzten Stunden nicht – dann wird nur beim Öffnen der Toolbox aktualisiert (siehe Reiter „Backups“ → „Automatische Backups“ → Cronjob).' : ''}</span></span>
             </label></div>
           <div class="gxtb-card"><h4>Update-Kanal &amp; Datenschutz</h4>
             <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
@@ -249,7 +242,7 @@
               <button type="button" class="btn btn-outline-secondary btn-default" data-act="delete" title="Löschen">🗑</button>
             </td>
           </tr>`).join('');
-        pane('backups').innerHTML = `
+        $('.gxtb-b-list', pane('backups')).innerHTML = `
           <div class="gxtb-actions">
             <button type="button" class="btn btn-primary" data-act="backup" data-type="voll">Komplett-Backup</button>
             <button type="button" class="btn btn-outline-secondary btn-default" data-act="backup" data-type="db">Nur Datenbank</button>
@@ -258,8 +251,7 @@
           <div class="gxtb-restore-slot"></div>
           ${ov.backups.length ? `<table class="gxtb-table"><thead><tr><th>Datum</th><th>Inhalt</th><th>Anlass</th><th>Größe</th><th>Gambio</th><th>Prüfung</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
                               : '<div class="gxtb-msg info">Noch keine Backups vorhanden.</div>'}
-          <p class="gxtb-muted" style="margin-top:10px">Ordner: <code>${esc(ov.storage.backupDir)}</code> · frei: ${esc(ov.storage.free)}</p>
-          <div class="gxtb-remote"></div>`;
+          <p class="gxtb-muted" style="margin-top:10px">Ordner: <code>${esc(ov.storage.backupDir)}</code> · frei: ${esc(ov.storage.free)}</p>`;
         loadRemote();
     }
 
@@ -271,7 +263,7 @@
         try { r = await api('remoteInfo'); } catch (e) { box.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; return; }
         const c = r.remote, opt = Object.entries(r.types).filter(([k]) => k !== 'sftp' || r.sftp)
             .map(([k, v]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${esc(v)}</option>`).join('');
-        box.innerHTML = `<div class="gxtb-card" style="margin-top:18px"><h4>☁ Externer Speicher</h4>
+        box.innerHTML = `<div class="gxtb-card"><h4>☁ Backups zusätzlich an einem zweiten Ort</h4>
           <p class="gxtb-muted">Fällt der Server aus, sind Backups auf demselben Server mit weg. Hier richtest du einen zweiten Speicherort ein –
             z.B. eine Hetzner Storage Box, Nextcloud, einen FTP-Server oder S3-Speicher. Große Backups werden in Teilen übertragen.</p>
           <div class="gxtb-form gxtb-rform">
@@ -372,13 +364,61 @@
               verdächtigen Code (z.B. Web-Shells) und kürzlich geänderte PHP-Dateien. Ändert nichts. Dauert je nach Shop 1–5 Minuten.</p>
             ${igHtml}
             <div class="gxtb-actions"><button type="button" class="btn btn-primary" data-act="integrity">Sicherheits-Check starten</button></div></div>
-          <div class="gxtb-card" style="margin-top:18px"><h4>🧹 Aufräumen</h4>
+          <p class="gxtb-muted" style="margin-top:14px">Aufräumen (Cache, alte Protokolle, Reste) findest du jetzt unter <a href="#" data-goto="extras">Zusatzfunktionen</a>.</p>`;
+    }
+
+    // ---------- Zusatzfunktionen ----------
+    async function loadExtras() {
+        extrasLoaded = true;
+        const p = pane('extras');
+        let x;
+        try { x = (await api('extrasInfo')).extras; } catch (e) { p.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; return; }
+        const logs = x.logs.length ? `<table class="gxtb-table"><tbody>${x.logs.map(l => `<tr>
+              <td>${l.error ? '<span class="gxtb-badge bad">Fehler</span> ' : ''}<code>${esc(l.name)}</code></td><td class="gxtb-muted" style="white-space:nowrap">${esc(l.date)} · ${esc(l.size)}</td>
+              <td class="act"><button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="log-view" data-name="${esc(l.name)}">Ansehen</button></td></tr>`).join('')}</tbody></table>
+              <div class="gxtb-log-slot"></div>` : '<p class="gxtb-muted">Keine Protokolle im Ordner <code>logs/</code>.</p>';
+        p.innerHTML = `<p class="gxtb-muted">Kleine Helfer für den Alltag. Nichts davon läuft von selbst – alles erst auf Knopfdruck.</p>
+        <div class="gxtb-xgrid">
+          <div class="gxtb-card"><h4>🚧 Wartungsmodus</h4>
+            <p>Der Shop ist gerade <b>${x.offline ? '<span class="gxtb-badge bad">OFFLINE</span>' : '<span class="gxtb-badge auto">online</span>'}</b>.
+              Offline sehen Kunden Gambios Wartungsseite; angemeldete Admins kommen weiterhin in den Shop.</p>
+            <button type="button" class="btn ${x.offline ? 'btn-primary' : 'btn-outline-secondary btn-default'}" data-act="maint" data-off="${x.offline ? 0 : 1}">${x.offline ? 'Shop wieder online schalten' : 'Shop offline schalten'}</button></div>
+
+          <div class="gxtb-card"><h4>⚡ Cache leeren &amp; aufwärmen</h4>
+            <p>Leert alle Gambio-Caches (wie Toolbox → Cache leeren → alle Einträge) und ruft danach Startseite und die wichtigsten Seiten einmal auf,
+              damit der erste Kunde nicht warten muss.</p>
+            <div class="gxtb-actions" style="margin:0"><button type="button" class="btn btn-primary" data-act="cache-all">Cache leeren &amp; aufwärmen</button>
+              <button type="button" class="btn btn-outline-secondary btn-default" data-act="cache-warm">Nur aufwärmen</button></div>
+            <div class="gxtb-cache-msg"></div></div>
+
+          <div class="gxtb-card"><h4>🧹 Aufräumen</h4>
             <p class="gxtb-muted">Zeigt, was gefahrlos weg kann – gelöscht wird erst auf Knopfdruck.</p>
-            <div class="gxtb-cleanup"><button type="button" class="btn btn-outline-secondary btn-default" data-act="cleanup-scan">Nachsehen, was weg kann</button></div></div>`;
+            <div class="gxtb-cleanup"><button type="button" class="btn btn-outline-secondary btn-default" data-act="cleanup-scan">Nachsehen, was weg kann</button></div></div>
+
+          <div class="gxtb-card"><h4>🗄 Datenbank optimieren</h4>
+            <p class="gxtb-muted">Tabellen, aus denen viel gelöscht wurde (z.B. Sitzungen, Protokolle), belegen ungenutzten Platz. Optimieren gibt ihn frei.
+              Die Tabelle ist dabei kurz gesperrt – am besten, wenn wenig los ist.</p>
+            <div class="gxtb-dbopt"><button type="button" class="btn btn-outline-secondary btn-default" data-act="db-scan">Nachsehen</button></div></div>
+
+          <div class="gxtb-card"><h4>📋 Systeminfo für den Support</h4>
+            <p class="gxtb-muted">Alles, was ein Entwickler oder der Gambio-Support als Erstes fragt. Enthält keine Passwörter.</p>
+            <textarea class="form-control gxtb-sysinfo" rows="8" readonly style="font:12px Consolas,monospace">${esc(x.system)}</textarea>
+            <button type="button" class="btn btn-outline-secondary btn-default" data-act="sys-copy" style="margin-top:8px">In die Zwischenablage kopieren</button></div>
+
+          <div class="gxtb-card"><h4>💳 PayPal-Hinweis</h4>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
+            <input type="checkbox" data-act="extra" data-key="hidePaypal3Notice" ${x.hidePaypal3Notice ? 'checked' : ''} style="margin-top:4px">
+            <span><b>Hinweis „Dein PayPal-Modul ist veraltet“ ausblenden</b><br>
+              <span class="gxtb-muted">Nur der Hinweis verschwindet – das PayPal3-Modul bleibt installiert und funktioniert wie bisher.
+              ${x.paypal3Installed ? 'PayPal3 ist in diesem Shop installiert.' : 'PayPal3 ist in diesem Shop nicht installiert (dann erscheint der Hinweis ohnehin nicht).'}
+              Gambio stellt PayPal3 ein – der Umstieg auf PayPal über den Gambio Payment Hub bleibt nötig.</span></span></label></div>
+        </div>
+        <div class="gxtb-card" style="margin-top:14px"><h4>📄 Fehlerprotokolle</h4>
+          <p class="gxtb-muted">Die neuesten Protokolle aus <code>logs/</code> – ohne FTP. Angezeigt werden die letzten 300 Zeilen.</p>${logs}</div>`;
     }
 
     async function cleanupScan() {
-        const el = $('.gxtb-cleanup', pane('health'));
+        const el = $('.gxtb-cleanup', pane('extras'));
         el.innerHTML = '<div class="gxtb-muted">Sehe nach …</div>';
         try {
             const items = (await api('cleanupScan')).items;
@@ -723,9 +763,15 @@
     }
 
     // Reiter wechseln; ?tab=… in der Adresse (Menüpunkte links) wählt den Reiter beim Öffnen
-    const TABS = ['overview', 'backups', 'auto', 'testshop', 'health', 'update', 'self'];
+    const TABS = ['overview', 'backups', 'testshop', 'health', 'extras', 'update', 'self'];
     function showTab(name) {
+        if (name === 'auto') {               // früherer Reiter „Automatische Backups“ -> Abschnitt im Reiter Backups
+            showTab('backups');
+            setTimeout(() => { const e = document.getElementById('gxtb-sec-auto'); if (e) e.scrollIntoView({behavior: 'smooth'}); }, 50);
+            return;
+        }
         if (!TABS.includes(name)) name = 'overview';
+        if (name === 'extras' && !extrasLoaded) loadExtras();
         if (name === 'update' && !updLoaded) loadUpdate();
         if (name === 'self' && !selfLoaded) loadSelf();
         if (name === 'health' && !healthLoaded) loadHealth();
@@ -739,6 +785,8 @@
     }
 
     root.addEventListener('click', async ev => {
+        const j = ev.target.closest('[data-jump]');
+        if (j) { ev.preventDefault(); const e = document.getElementById(j.dataset.jump); if (e) e.scrollIntoView({behavior: 'smooth'}); return; }
         const t = ev.target.closest('[data-tab],[data-goto],[data-act],.gxtb-mode');
         if (!t) return;
         if (t.dataset.tab || t.dataset.goto) {
@@ -871,6 +919,64 @@
                 await startJob('integrityStart', {});
                 await loadHealth();
                 break;
+            case 'maint': {
+                const off = t.dataset.off === '1';
+                if (off && !confirm('Shop jetzt offline schalten?\n\nKunden sehen dann die Wartungsseite und können nicht bestellen.')) return;
+                try { const r = await api('setMaintenance', {off: off ? 1 : 0}); alert(r.message); } catch (e) { alert(e.message); }
+                await loadExtras(); await load();
+                break;
+            }
+            case 'cache-all':
+            case 'cache-warm': {
+                const out = $('.gxtb-cache-msg', pane('extras'));
+                t.disabled = true;
+                let failed = [];
+                if (act === 'cache-all') failed = await clearGambioCache(out);
+                msg(out, 'info', 'Wärme auf: rufe Startseite und verlinkte Seiten auf …');
+                try {
+                    const r = await api('cacheWarm');
+                    msg(out, failed.length ? 'warn' : 'ok', (act === 'cache-all' ? (failed.length ? `Cache teilweise geleert (fehlgeschlagen: ${esc(failed.join(', '))}). ` : 'Cache geleert. ') : '') + esc(r.text));
+                } catch (e) { msg(out, 'err', esc(e.message)); }
+                t.disabled = false;
+                break;
+            }
+            case 'db-scan':
+            case 'db-opt': {
+                const el = $('.gxtb-dbopt', pane('extras'));
+                if (act === 'db-opt') {
+                    if (!confirm('Tabelle „' + t.dataset.table + '“ jetzt optimieren?')) return;
+                    t.disabled = true; t.textContent = 'läuft …';
+                    try { const r = await api('dbOptimize', {table: t.dataset.table}); alert(r.message); } catch (e) { alert(e.message); }
+                }
+                el.innerHTML = '<div class="gxtb-muted">Sehe nach …</div>';
+                try {
+                    const r = await api('dbScan');
+                    el.innerHTML = r.tables.length
+                        ? `<p>Datenbank ${esc(r.dbSize)}, davon <b>${esc(r.totalText)}</b> ungenutzt:</p><table class="gxtb-table"><tbody>${r.tables.map(x => `<tr><td><code>${esc(x.table)}</code></td>
+                            <td class="gxtb-muted">${esc(x.sizeText)} belegt, ${esc(x.freeText)} frei</td>
+                            <td class="act"><button type="button" class="btn btn-outline-secondary btn-default btn-sm" data-act="db-opt" data-table="${esc(x.table)}">Optimieren</button></td></tr>`).join('')}</tbody></table>`
+                        : `<div class="gxtb-msg ok">✔ Nichts zu tun – die Datenbank (${esc(r.dbSize)}) hat keinen nennenswerten ungenutzten Platz.</div>`;
+                } catch (e) { el.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; }
+                break;
+            }
+            case 'log-view': {
+                const slot = $('.gxtb-log-slot', pane('extras'));
+                slot.innerHTML = '<div class="gxtb-muted">Lade …</div>';
+                try {
+                    const r = await api('logTail', {name: t.dataset.name});
+                    slot.innerHTML = `<h5 style="margin-top:12px">${esc(t.dataset.name)} <span class="gxtb-muted">(letzte Zeilen, neueste unten)</span></h5><div class="gxtb-log-view">${esc(r.text) || '(leer)'}</div>`;
+                    const v = $('.gxtb-log-view', slot); v.scrollTop = v.scrollHeight;
+                    slot.scrollIntoView({behavior: 'smooth', block: 'start'});
+                } catch (e) { slot.innerHTML = `<div class="gxtb-msg err">${esc(e.message)}</div>`; }
+                break;
+            }
+            case 'sys-copy': {
+                const ta = $('.gxtb-sysinfo', pane('extras'));
+                try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); }
+                t.textContent = '✔ Kopiert';
+                setTimeout(() => { t.textContent = 'In die Zwischenablage kopieren'; }, 2000);
+                break;
+            }
             case 'cleanup-scan':
                 await cleanupScan();
                 break;
@@ -879,7 +985,7 @@
                 if (!confirm('Jetzt aufräumen: ' + tr.querySelector('b').textContent + '?')) return;
                 t.disabled = true;
                 try {
-                    if (tr.dataset.js) { const f = await clearGambioCache($('.gxtb-cleanup', pane('health'))); alert(f && f.length ? 'Teilweise fehlgeschlagen: ' + f.join(', ') : 'Gambio-Cache geleert.'); }
+                    if (tr.dataset.js) { const f = await clearGambioCache($('.gxtb-cleanup', pane('extras'))); alert(f && f.length ? 'Teilweise fehlgeschlagen: ' + f.join(', ') : 'Gambio-Cache geleert.'); }
                     else { const r = await api('cleanupRun', {id}); alert(r.message); }
                 } catch (e) { alert(e.message); }
                 await cleanupScan();
