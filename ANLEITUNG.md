@@ -1,7 +1,7 @@
 # GX-Toolbox by KeinFabi – Admin-Modul für Gambio
 
 Backups, automatische Backups, Wiederherstellung, Testshop und Gambio-Updates per Knopfdruck direkt im Gambio-Admin.
-Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.0 (mit Update-Service).
+Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.1.1 (mit Update-Service).
 
 ## Installation (ca. 2 Minuten)
 
@@ -98,3 +98,12 @@ Aufgaben, automatische E-Mails (wahlweise **alle** E-Mails). Dazu kommen robots.
 Modul-Center → Deinstallieren, danach `GXModules/KeinFabi` löschen. Die Backups liegen im angezeigten Ordner und
 werden **nicht** automatisch gelöscht. Vorher die automatischen Backups ausschalten
 (sonst läuft die Gambio-Aufgabe ins Leere, sie richtet aber keinen Schaden an).
+
+## Versionen
+
+- **1.1.1:** Behoben: Große Backups (ab ca. 2–3 GB) brachen nach „Dateien gepackt“ mit „Keine Verbindung zum
+  Server: Zugriff verweigert“ ab, weil der Zwischenstand der Prüfsumme die Auftragsdatei unlesbar machte.
+  Platzprüfung vor dem Update zählt jetzt die Shop-Dateien mit und prüft auch den Backup-Speicherort.
+  Gambios Kommandozeilen-Updater (v26.11.2) läuft jetzt durch, Shop-Adresse bei Shops im Unterordner korrigiert.
+- **1.1.0:** Update-Service (Reiter „Gambio-Update“), Google-Dienste im Testshop trennen.
+- **1.0.0:** Backups, automatische Backups, Wiederherstellen, Testshop.

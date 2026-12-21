@@ -54,6 +54,10 @@ try {
         gxtb_out(405, ['error' => 'nur POST']);
     }
     $job = Job::load($storage, (string)($_POST['id'] ?? ''));
+    if ((string)($job->s['token'] ?? '') === '') {
+        gxtb_out(500, ['error' => 'Die Auftragsdatei ist leer oder beschädigt – meist ist der Speicherplatz voll. '
+                                 . 'Platz schaffen, Seite neu laden und den Vorgang neu starten.']);
+    }
     if (!hash_equals((string)$job->s['token'], (string)($_POST['token'] ?? ''))) {
         gxtb_out(403, ['error' => 'Zugriff verweigert']);
     }

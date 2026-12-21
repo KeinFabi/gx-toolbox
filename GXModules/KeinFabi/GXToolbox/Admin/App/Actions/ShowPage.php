@@ -13,7 +13,7 @@ require_once __DIR__ . '/../../../Engine/bootstrap.php';
 
 class ShowPage extends AdminModuleAction
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.1.1';
 
     public function handle(Request $request, Response $response): Response
     {
