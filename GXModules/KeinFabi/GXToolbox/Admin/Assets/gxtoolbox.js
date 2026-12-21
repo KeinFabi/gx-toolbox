@@ -188,7 +188,7 @@
             <label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal">
               <input type="checkbox" data-act="self-auto" ${s.auto ? 'checked' : ''} style="margin-top:4px">
               <span><b>Neue Versionen automatisch installieren</b><br>
-              <span class="gxtb-muted">Alle 6 Stunden wird nachgesehen (über die zeitgesteuerte Aufgabe bzw. beim Öffnen der Toolbox).
+              <span class="gxtb-muted">Alle 15 Minuten wird kurz nachgesehen (über die zeitgesteuerte Aufgabe bzw. beim Öffnen der Toolbox) – neue Versionen sind so spätestens nach einer Viertelstunde da.
                 Zuletzt nachgesehen: ${esc(when(s.lastAutoCheck))}.
                 ${s.auto && !s.cronOk ? '<br><b>Hinweis:</b> Die zeitgesteuerte Aufgabe lief in den letzten Stunden nicht – dann wird nur beim Öffnen der Toolbox aktualisiert (siehe Reiter „Automatische Backups“ → Cronjob).' : ''}</span></span>
             </label></div>

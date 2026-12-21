@@ -1,7 +1,7 @@
 # GX-Toolbox by KeinFabi – Admin-Modul für Gambio
 
 Backups, automatische Backups, Wiederherstellung, Testshop und Gambio-Updates per Knopfdruck direkt im Gambio-Admin.
-Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.2.0.
+Getestet mit Gambio **v26.11.2**, PHP 8.2, MariaDB 10.11. Version 1.2.1.
 
 Kostenlos und quelloffen (GPL-2.0-or-later, siehe `LICENSE.txt`), Nutzung ohne Gewährleistung soweit gesetzlich zulässig.
 Kein Produkt der Gambio GmbH.
@@ -137,6 +137,9 @@ werden **nicht** automatisch gelöscht. Vorher die automatischen Backups ausscha
 (sonst läuft die Gambio-Aufgabe ins Leere, sie richtet aber keinen Schaden an).
 
 ## Versionen
+
+- **1.2.1:** Neue Toolbox-Versionen kommen schneller an: mit automatischer Aktualisierung wird alle 15 Minuten
+  kurz nachgesehen (bedingte Abfrage, „unverändert“ kostet nur ein paar hundert Bytes), statt alle 6 Stunden.
 
 - **1.2.0:** Externe Backups (WebDAV/FTP/SFTP/S3, verschlüsselt, automatisch, Zurückholen). Neuer Reiter
   „Zustand & Sicherheit“ mit Ampel-Übersicht, Sicherheits-Check (Original-Prüfsummen, Web-Shells, PHP in Upload-Ordnern)

@@ -19,7 +19,8 @@ final class SelfUpdate
     private const PREFIX = 'GXModules/KeinFabi/GXToolbox/';
     private const KEEP_BACKUPS = 3;
 
-    private const AUTO_EVERY = 6 * 3600;        // automatisch höchstens alle 6 Stunden nachsehen
+    private const AUTO_EVERY = 6 * 3600;  // vollständig nachsehen spätestens alle 6 Stunden
+    private const QUICK_EVERY = 900;      // dazwischen alle 15 Minuten kurz fragen, ob es etwas Neues gibt
 
     /** installierte Version direkt aus der Datei (funktioniert auch ohne Gambio, z.B. im Zeitplaner) */
     public static function installedVersion(Storage $st): string
@@ -59,9 +60,36 @@ final class SelfUpdate
         $sf    = self::dir($st) . '/auto.json';
         $state = (array)Util::json($sf, []);
         if (!$force && time() - (int)($state['lastCheck'] ?? 0) < self::AUTO_EVERY) {
-            return null;
+            // dazwischen alle 15 Minuten nur kurz fragen, ob sich der Feed geändert hat (Antwort 304 = nein, ein paar hundert Bytes)
+            if (time() - (int)($state['lastQuick'] ?? 0) < self::QUICK_EVERY) {
+                return null;
+            }
+            $state['lastQuick'] = time();
+            $changed = false;
+            foreach (self::$opt['channel'] === 'beta' ? ['latest.json', 'beta.json'] : ['latest.json'] as $f) {
+                try {
+                    [$code, $etag] = self::quick(dirname(self::FEED) . '/' . $f . '?q=1', (string)($state['etag'][$f] ?? ''));
+                } catch (\Throwable $e) {
+                    continue;
+                }
+                if ($code === 200 && $etag !== ($state['etag'][$f] ?? '')) {
+                    $state['etag'][$f] = $etag;
+                    $changed = true;
+                }
+            }
+            Util::writeJson($sf, $state);
+            if (!$changed) {
+                return null;
+            }
         }
         $state['lastCheck'] = time();
+        $state['lastQuick'] = time();
+        foreach (self::$opt['channel'] === 'beta' ? ['latest.json', 'beta.json'] : ['latest.json'] as $f) {
+            try {
+                $state['etag'][$f] = self::quick(dirname(self::FEED) . '/' . $f . '?q=1', '')[1];   // Stand merken
+            } catch (\Throwable $e) {
+            }
+        }
         Util::writeJson($sf, $state);
         $cur = self::installedVersion($st);
         try {
@@ -107,6 +135,27 @@ final class SelfUpdate
         $d = $st->dataDir . '/selfupdate';
         Util::protectDir($d);
         return $d;
+    }
+
+    /** bedingte Abfrage: [HTTP-Code, ETag] – 304 heißt „unverändert“ */
+    private static function quick(string $url, string $etag): array
+    {
+        $ctx = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 10, 'ignore_errors' => true, 'follow_location' => 0,
+                                                 'header' => "User-Agent: GX-Toolbox-SelfUpdate\r\n" . ($etag !== '' ? "If-None-Match: $etag\r\n" : '')]]);
+        @file_get_contents($url, false, $ctx);
+        $code = 0;
+        $tag  = '';
+        foreach ($http_response_header ?? [] as $h) {
+            if (preg_match('#^HTTP/\S+\s+(\d+)#', $h, $m)) {
+                $code = (int)$m[1];
+            } elseif (stripos($h, 'ETag:') === 0) {
+                $tag = trim(substr($h, 5));
+            }
+        }
+        if ($code === 0) {
+            throw new ToolboxException('Update-Server nicht erreichbar.');
+        }
+        return [$code, $tag];
     }
 
     private static function get(string $url, int $timeout): array
