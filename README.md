@@ -21,7 +21,7 @@ Getestet mit Gambio v26.11.2 und PHP 8.2/8.3. Vorher ein Backup machen und Neues
 
 ## Versionen
 
-Jede Version hat einen eigenen [Tag](../../tags). Was sich geändert hat, steht im [Versionsverlauf](CHANGELOG.md).
+Jede Version gibt es als [Release](../../releases) mit fertiger ZIP. Was sich geändert hat, steht dort und im [Versionsverlauf](CHANGELOG.md).
 
 ## Datenschutz
 
