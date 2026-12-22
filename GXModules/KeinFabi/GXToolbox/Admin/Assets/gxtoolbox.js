@@ -350,7 +350,10 @@
             const lv = {ok: ['ok', 'Keine Auffälligkeiten gefunden.'], warn: ['warn', 'Es gibt Abweichungen – bitte ansehen (oft harmlose Anpassungen).'],
                         error: ['err', 'Verdächtige Funde! Bitte sofort ansehen – im Zweifel einen Fachmann fragen.']}[ig.level];
             igHtml = `<div class="gxtb-msg ${lv[0]}"><b>${esc(lv[1])}</b> Geprüft am ${esc(ig.when)} · ${ig.files} Dateien
-              ${ig.hasRef ? `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen` : `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`}
+              ${!ig.hasRef ? `· für ${esc(ig.version)} liegen noch keine Original-Prüfsummen vor`
+                : ig.refFallback ? `· für ${esc(ig.version)} gibt es noch keine eigenen Original-Prüfsummen, deshalb mit Gambio ${esc(ig.refVersion)} verglichen (${ig.checked} Gambio-Dateien erkannt)`
+                : `· ${ig.checked} Gambio-Dateien mit dem Original (${esc(ig.version)}) verglichen`}
+              ${ig.other ? `<br><span class="gxtb-muted">ℹ ${ig.other} Gambio-Dateien unterscheiden sich von ${esc(ig.refVersion)} (normal bei einer anderen Version). Sie wurden auf Schadcode durchsucht.</span>` : ''}
               ${ig.legacy ? `<br><span class="gxtb-muted">✔ ${ig.legacy} Dateien sind unveränderte Originale älterer Gambio-Versionen (kein Einbruch).${ig.leftover ? '' : ' Zum Entfernen den Sicherheits-Check bitte einmal neu starten.'}</span>` : ''}
               ${ig.cosmetic ? `<br><span class="gxtb-muted">✔ ${ig.cosmetic} Dateien unterscheiden sich nur in Kommentaren/Zeilenenden – harmlos.</span>` : ''}</div>
               ${left.length ? `<div class="gxtb-msg info"><b>🧹 ${left.length} Überbleibsel älterer Gambio-Versionen können weg.</b>

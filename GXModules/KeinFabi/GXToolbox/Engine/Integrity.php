@@ -75,22 +75,24 @@ final class Integrity
     {
         $ver = 'v' . ltrim($this->shop()->version(), 'vV');
         $this->job->d('version', $ver);
-        $ref = null;
-        try {
-            $ctx = stream_context_create(['http' => ['timeout' => 30, 'ignore_errors' => true, 'header' => "User-Agent: GX-Toolbox\r\n"]]);
-            $json = @file_get_contents(self::HASH_BASE . rawurlencode($ver) . '.json', false, $ctx);
-            $sig  = @file_get_contents(self::HASH_BASE . rawurlencode($ver) . '.json.sig', false, $ctx);
-            if ($json && $sig && ($s = base64_decode(trim($sig), true)) !== false && strlen($s) === SODIUM_CRYPTO_SIGN_BYTES
-                && sodium_crypto_sign_verify_detached($s, $json, base64_decode(SelfUpdate::PUBKEY))) {
-                $j   = json_decode($json, true);
-                $ref = isset($j['files']) && is_array($j['files']) ? ['files' => $j['files'], 'known' => (array)($j['known'] ?? []), 'old' => (array)($j['old'] ?? [])] : null;
-            }
-        } catch (\Throwable $e) {
+        // erst die Prüfsummen genau dieser Version; gibt es keine, die der neuesten Gambio-Version (dann nur eingeschränkter Vergleich)
+        $ref = self::loadRef(rawurlencode($ver));
+        $fb  = false;
+        if ($ref === null && ($ref = self::loadRef('newest')) !== null) {
+            $fb = true;
         }
+        $this->job->d('refFallback', $fb);
         if (is_array($ref)) {
+            $rv = (string)($ref['version'] ?? '');
+            unset($ref['version']);
             file_put_contents($this->job->tmpDir() . '/ref.json', json_encode($ref));
-            $this->job->log('Original-Prüfsummen für Gambio ' . $ver . ' geladen (' . count($ref['files']) . ' Dateien, dazu '
-                            . count($ref['known']) . ' Dateien älterer Gambio-Versionen).');
+            $this->job->d('refVersion', $fb ? $rv : $ver);
+            $this->job->log($fb
+                ? "Für Gambio $ver gibt es keine eigenen Original-Prüfsummen – verglichen wird mit Gambio $rv (" . count($ref['files'])
+                  . ' Dateien, dazu ' . count($ref['known']) . ' Dateien älterer Versionen). Gambio-Dateien, die sich zwischen den Versionen'
+                  . ' unterscheiden, werden nur auf Schadcode durchsucht.'
+                : 'Original-Prüfsummen für Gambio ' . $ver . ' geladen (' . count($ref['files']) . ' Dateien, dazu '
+                  . count($ref['known']) . ' Dateien älterer Gambio-Versionen).');
             $this->job->d('hasRef', true);
         } else {
             $this->job->log("Für Gambio $ver liegen (noch) keine Original-Prüfsummen vor – es laufen nur die übrigen Prüfungen.");
@@ -98,6 +100,26 @@ final class Integrity
         }
         $this->job->phase('Sammle Dateien …', 5);
         return true;
+    }
+
+    /** signierte Original-Prüfsummen vom Update-Server laden (null, wenn es keine gibt oder die Signatur nicht passt) */
+    private static function loadRef(string $name): ?array
+    {
+        try {
+            $ctx  = stream_context_create(['http' => ['timeout' => 30, 'ignore_errors' => true, 'header' => "User-Agent: GX-Toolbox\r\n"]]);
+            $json = @file_get_contents(self::HASH_BASE . $name . '.json', false, $ctx);
+            $sig  = @file_get_contents(self::HASH_BASE . $name . '.json.sig', false, $ctx);
+            if ($json && $sig && ($s = base64_decode(trim($sig), true)) !== false && strlen($s) === SODIUM_CRYPTO_SIGN_BYTES
+                && sodium_crypto_sign_verify_detached($s, $json, base64_decode(SelfUpdate::PUBKEY))) {
+                $j = json_decode($json, true);
+                if (isset($j['files']) && is_array($j['files'])) {
+                    return ['version' => (string)($j['version'] ?? ''), 'files' => $j['files'], 'known' => (array)($j['known'] ?? []),
+                            'old' => (array)($j['old'] ?? [])];
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+        return null;
     }
 
     public function stepFilelist(float $deadline): bool
@@ -169,7 +191,9 @@ final class Integrity
         $root = $this->shop()->root;
         $list = $this->job->tmpDir() . '/files.lst';
         $st   = &$this->job->d('scan', ['off' => 0, 'n' => 0, 'modified' => [], 'unknown' => [], 'upload' => [], 'suspicious' => [],
-                                        'recent' => [], 'checked' => 0, 'legacy' => 0, 'cosmetic' => 0, 'outdated' => [], 'cand' => []]);
+                                        'recent' => [], 'checked' => 0, 'legacy' => 0, 'cosmetic' => 0, 'outdated' => [], 'cand' => [],
+                                        'other' => 0]);
+        $fb   = (bool)$this->job->d('refFallback', false);
         static $files = null, $known = null, $old = [];
         if ($files === null) {
             $r     = $this->job->d('hasRef', false) ? (json_decode((string)file_get_contents($this->job->tmpDir() . '/ref.json'), true) ?: []) : [];
@@ -204,6 +228,9 @@ final class Integrity
             if (isset($files[$rel])) {
                 $st['checked']++;
                 if (self::matches($rel, self::EXPECTED) || !($isPhp || preg_match('/\.(js|htaccess)$/i', $rel))) {
+                    if ($isPhp) {
+                        $this->pattern($abs, $rel, $st);         // z.B. media/content/*.php: Gambio-Datei, trotzdem auf Schadcode prüfen
+                    }
                     continue;
                 }
                 [$h, $t] = array_pad(explode(':', (string)$files[$rel], 2), 2, '');
@@ -215,9 +242,14 @@ final class Integrity
                 if ($c !== '' && ($c === $t || isset($known[$c]))) {
                     if ($c === $t) {
                         $st['cosmetic']++;                       // nur Kommentare/Leerraum anders
-                    } else {
+                    } elseif (!$fb) {
                         $st['outdated'][] = $rel;                // Gambio braucht die Datei, sie liegt aber in alter Fassung da
                     }
+                    continue;
+                }
+                if ($fb) {
+                    $st['other']++;                              // andere Gambio-Version als die Referenz: kein Urteil möglich
+                    $this->pattern($abs, $rel, $st);
                     continue;
                 }
                 $st['modified'][] = $rel;
@@ -239,7 +271,8 @@ final class Integrity
                 if ($c !== '' && isset($known[$c])) {
                     $st['legacy']++;                             // Datei einer älteren Gambio-Version, unverändert
                     // entfernbar nur, wenn sie auch genau an dieser Stelle zu einer alten Version gehörte
-                    if (in_array($c, explode(',', (string)($old[$rel] ?? '')), true) && strncmp($rel, 'callback/', 9) !== 0) {
+                    // (nicht beim Vergleich mit einer anderen Version: was die neueste nicht mehr hat, kann diese noch brauchen)
+                    if (!$fb && in_array($c, explode(',', (string)($old[$rel] ?? '')), true) && strncmp($rel, 'callback/', 9) !== 0) {
                         $st['cand'][$rel] = $c;
                     }
                     continue;
@@ -454,6 +487,8 @@ final class Integrity
             }
         }
         $r = ['when' => date('d.m.Y H:i'), 'ts' => time(), 'version' => $this->job->d('version'), 'hasRef' => $this->job->d('hasRef'),
+              'refFallback' => (bool)$this->job->d('refFallback', false), 'refVersion' => (string)$this->job->d('refVersion', ''),
+              'other' => (int)($s['other'] ?? 0),
               'level' => $lv, 'checked' => $s['checked'], 'legacy' => $s['legacy'], 'cosmetic' => $s['cosmetic'], 'files' => (int)($this->job->d('walk')['count'] ?? 0),
               'suspicious' => $s['suspicious'], 'upload' => $s['upload'], 'modified' => $s['modified'], 'unknown' => $s['unknown'],
               'recent' => $s['recent'], 'outdated' => $s['outdated'], 'leftover' => $left, 'leftoverUsed' => $keep];

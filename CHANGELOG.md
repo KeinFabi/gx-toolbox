@@ -2,6 +2,13 @@
 
 Zu den Versionen ohne Link (1.0.0 und 1.1.2 bis 1.1.7) gibt es kein aufbewahrtes Paket, deshalb haben sie keinen eigenen Stand im Repository.
 
+## [1.3.3](../../tree/v1.3.3)
+
+Sicherheits-Check ohne Fehlalarme bei Gambio-Versionen, für die es noch keine eigenen Original-Prüfsummen gibt
+(z.B. v26.09.0): Verglichen wird dann mit der neuesten Gambio-Version. Gambios eigene PHP-Dateien in `media/content/`,
+`images/`, `download/` und `uploads/` gelten damit nicht mehr als verdächtig, werden aber weiter auf Schadcode durchsucht.
+Unterschiede zwischen den Versionen werden nicht als Veränderung gemeldet, und es werden dabei keine Dateien zum Entfernen angeboten.
+
 ## [1.3.2](../../tree/v1.3.2)
 
 Sicherheits-Check: Überbleibsel älterer Gambio-Versionen lassen sich entfernen. Angeboten werden nur unveränderte Originale,
