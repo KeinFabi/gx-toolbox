@@ -36,7 +36,7 @@
 # Das ganze Skript steht in { ... }: Bash liest es so vor dem Start vollständig ein,
 # ein Austausch der Datei während eines Laufs kann ihn nicht mehr durcheinanderbringen.
 {
-SCRIPT_VERSION=2026.12.22
+SCRIPT_VERSION=2026.12.22.2
 SH_URL=https://updates.keinfabi.de/gambio-toolbox.sh
 ORIG_ARGS=("$@")
 set -Eeuo pipefail
@@ -667,6 +667,50 @@ run_installed() { # führt den automatischen Lauf sichtbar aus und zeigt das Erg
 }
 
 # ---------- Menü: wiederherstellen -------------------------------------------
+# Einzelne Dateien aus einem Backup zurückholen: vergleicht (nur lesend) mit dem jetzigen Stand, Auswahl per Suchbegriff
+restore_single_files() { # restore_single_files BACKUPDIR
+  local d=$1 list=$TMPDIR_SCRIPT/diff.lst sel=$TMPDIR_SCRIPT/sel.lst mem=$TMPDIR_SCRIPT/mem.lst pat m pre="" keep s
+  local skip='^(cache|logfiles|logs|templates_c)/|^(admin/)?includes/configure(\.org)?\.php$|^GXModules/KeinFabi/GXToolbox/'
+  for s in $(sub_shops "$S_REAL"); do skip+="|^$s/"; done
+  info "Vergleiche das Backup mit dem jetzigen Stand (liest nur, kann etwas dauern) ..."
+  { LC_ALL=C tar --compare -zf "$d/dateien.tar.gz" -C "$S_REAL" 2>&1 || true; } \
+    | sed -nE 's#^(tar: )?(\./)?([^:]+): (Contents differ|Size differs|Warning: Cannot stat: No such file or directory)$#\3#p' \
+    | { grep -vE "$skip" || true; } | sort -u > "$list"
+  m=$(wc -l < "$list")
+  if (( m == 0 )); then info "Alle Dateien aus dem Backup sind unverändert vorhanden – nichts zurückzuholen."; return 0; fi
+  echo "$m Dateien sind heute anders oder fehlen, davon:"
+  printf '  Bilder & Icons:            %s\n' "$(grep -ciE '\.(png|jpe?g|gif|svg|webp|ico|bmp|avif)$' "$list" || true)"
+  printf '  Programm-Dateien:          %s\n' "$(grep -ciE '\.(php[0-9]?|phtml|inc|js)$' "$list" || true)"
+  printf '  Vorlagen, Styles & Texte:  %s\n' "$(grep -ciE '\.(css|scss|less|tpl|html?|ini|json|xml|txt|ya?ml)$' "$list" || true)"
+  echo "Tipp: Nach einem Gambio-Update ist es normal, dass viele Programm-Dateien anders sind – meist will man nur eigene Bilder/Vorlagen zurück."
+  while :; do
+    ask pat "Welche zurückholen? Suchbegriff (z.B. images/icons oder .png), * = alle, ? = Liste ansehen, leer = abbrechen" ""
+    [[ -z $pat ]] && { echo "Nichts verändert."; return 0; }
+    if [[ $pat == '?' ]]; then
+      if [[ -t 1 ]] && command -v less >/dev/null; then less "$list"; else cat "$list"; fi; continue
+    fi
+    if [[ $pat == '*' ]]; then cp "$list" "$sel"; else grep -iF -- "$pat" "$list" > "$sel" || true; fi
+    m=$(wc -l < "$sel")
+    (( m )) || { bad "Keine Datei passt zu „$pat“."; continue; }
+    head -25 "$sel" | sed 's/^/    /'; (( m > 25 )) && echo "    … und $(( m - 25 )) weitere"
+    yesno "Diese $m Datei(en) aus dem Backup zurückholen? (Die jetzigen Fassungen werden vorher gesichert)" n && break
+  done
+  # jetzige Fassungen aufheben (nur die, die es noch gibt)
+  mkdir -p "$DEST/einzeldateien"; chmod 700 "$DEST/einzeldateien"
+  keep="$DEST/einzeldateien/$(date +%F_%H%M%S)_vor-zurueckholen.tar.gz"
+  ( cd "$S_REAL" && while IFS= read -r f; do [[ -e $f ]] && printf '%s\n' "$f"; done < "$sel" ) > "$mem"
+  if [[ -s $mem ]]; then tar -C "$S_REAL" -czf "$keep" -T "$mem" && info "Bisherige Fassungen gesichert: $keep"; fi
+  # Namen im Archiv mit oder ohne ./ ?
+  local first; first=$( { tar -tzf "$d/dateien.tar.gz" 2>/dev/null || true; } | head -1 )
+  [[ $first == ./* ]] && pre=./
+  sed "s#^#$pre#" "$sel" > "$mem"
+  tar -C "$S_REAL" -xzpf "$d/dateien.tar.gz" -T "$mem" || die "Zurückholen fehlgeschlagen (Meldung oben)."
+  clear_cache "$S_REAL"
+  info "$m Datei(en) zurückgeholt, Cache geleert. Shop im Browser mit Strg+F5 neu laden."
+  [[ -s $keep ]] 2>/dev/null && echo "  Rückgängig: tar -C $S_REAL -xzpf $keep"
+  return 0
+}
+
 menu_restore() {
   head1 "Backup wiederherstellen"
   find_shops; choose_shop SEL "Welchen Shop wiederherstellen?"; load_shop "$SEL"; load_conf_defaults
@@ -683,8 +727,15 @@ menu_restore() {
     item 1 "Alles (Datenbank + Dateien) – empfohlen"
     item 2 "Nur Datenbank"
     item 3 "Nur Dateien"
-    while :; do ask what "Was wiederherstellen?" 1; [[ $what =~ ^[123]$ ]] && break; bad "Bitte 1, 2 oder 3."; done
-  elif [[ -f $d/datenbank.sql.gz ]]; then what=2; else what=3; fi
+    item 4 "Einzelne Dateien – vergleichen und auswählen (z.B. nach einem Update ersetzte Icons)"
+    while :; do ask what "Was wiederherstellen?" 1; [[ $what =~ ^[1-4]$ ]] && break; bad "Bitte 1 bis 4."; done
+  elif [[ -f $d/datenbank.sql.gz ]]; then what=2
+  else
+    item 3 "Alle Dateien"
+    item 4 "Einzelne Dateien – vergleichen und auswählen (z.B. nach einem Update ersetzte Icons)"
+    while :; do ask what "Was wiederherstellen?" 3; [[ $what =~ ^[34]$ ]] && break; bad "Bitte 3 oder 4."; done
+  fi
+  if [[ $what == 4 ]]; then restore_single_files "$d"; return 0; fi
   bver=$(sed -n 's/^Gambio-Version: *//p' "$d/info.txt")
   if [[ $what != 1 && $bver != "$S_VERSION" ]]; then
     warn "Das Backup stammt von Gambio $bver, der Shop ist jetzt auf $S_VERSION."
@@ -817,7 +868,7 @@ backup_overview() { # gibt 1 zurück, wenn etwas nicht stimmt
 GXTB_REL=GXModules/KeinFabi/GXToolbox
 GXTB_FEED=${GXTB_FEED:-https://updates.keinfabi.de/gxtoolbox/latest.json}
 GXTB_PUBKEY=G5mmoz4oMZZdVNgXPcbBm2VijMiX8M3S7An+wlX0dHY=
-GXTB_MIN=1.3.4   # ab dieser Modul-Version gibt es die Kommandozeile (cli.php)
+GXTB_MIN=1.3.5   # ab dieser Modul-Version gibt es die Kommandozeile (cli.php)
 TB_SHOP=""; TB_PHP=""; TB_AS=()
 
 tb_php_find() { # PHP-Kommandozeile >= 8.0 mit mysqli, zip, sodium, curl (neueste zuerst)
@@ -1046,11 +1097,12 @@ menu_update() {
   echo "Ablauf: Paket laden → prüfen → zuerst im Testshop ausprobieren → dann im Live-Shop (mit Backup vorher)."
   echo "Für den Testshop: hier den TESTSHOP als Shop wählen und das Paket dort laden."
   tb_choose || return 0
-  local x host
+  local x host keepg=""
   tbx update-info
   while :; do
     tb_menu "Gambio-Update" "Paket von einer Adresse (URL) laden" "Paket aus einer Datei auf dem Server laden" "Prüfung erneut anzeigen" \
-      "Update in DIESEM Shop installieren" ".htaccess an Gambios Vorlage angleichen" "Shop wieder online schalten" "Paket verwerfen"
+      "Update in DIESEM Shop installieren" ".htaccess an Gambios Vorlage angleichen" "Shop wieder online schalten" "Paket verwerfen" \
+      "Beim Update ersetzte Dateien zurückholen" "Dateien aus einem Toolbox-Backup zurückholen (z.B. ältere Updates)"
     case $TB_PICK in
       0) return 0 ;;
       1) ask x "Download-Adresse des Update-Pakets (https://…zip)" ""; [[ -n $x ]] && tbx update-laden "$x" && tbx update-info ;;
@@ -1069,7 +1121,9 @@ menu_update() {
            echo "Hast du das Update vorher im Testshop ausprobiert?"
            ask x "Zur Bestätigung die Domain „$host“ eintippen (leer = abbrechen)" ""
          fi
-         if [[ -n $x ]] && tb update-starten live --bestaetigung="$x"; then
+         keepg=""
+         if [[ -n $x ]]; then tb_update_ask; fi
+         if [[ -n $x ]] && tb update-starten live --bestaetigung="$x" ${keepg:+--behalten="$keepg"}; then
            echo "Nächster Schritt: im Browser $(tb info | sed -n 's#^SHOP_URL=##p')/gambio_updater aufrufen und die Datenbank-Aktualisierung"
            echo "durchlaufen lassen. Danach Cache leeren (Menü Zusatzfunktionen) und hier „Shop wieder online schalten“."
          fi ;;
@@ -1077,7 +1131,52 @@ menu_update() {
          else tbx htaccess; fi ;;
       6) tbx online ;;
       7) yesno "Geladenes Update-Paket verwerfen?" j && tbx update-verwerfen ;;
+      8) tbx ersetzt
+         ask x "Welche Ablage? (Kennung aus der ersten Spalte, leer = zurück)" ""
+         [[ -n $x ]] || continue
+         tbx ersetzt "$x"
+         tb_pick_files "tb ersetzt $x --pfade" && tb ersetzt-zurueck "$x" < "$TMPDIR_SCRIPT/sel.lst" || true ;;
+      9) tbx backups
+         ask x "Welches Backup? (Name aus der Liste, leer = zurück)" ""
+         [[ -n $x ]] || continue
+         tbx backup-vergleich "$x" --neu
+         tb_pick_files "tb backup-vergleich $x --pfade" && tb backup-dateien "$x" < "$TMPDIR_SCRIPT/sel.lst" || true ;;
     esac
+  done
+}
+
+tb_update_ask() { # vor dem Update: je Gruppe vorhandener Dateien fragen -> keepg (Gruppen, die behalten werden)
+  local out gr g
+  echo; echo "Prüfe, welche vorhandenen Dateien das Update überschreiben würde ..."
+  out=$(tb update-pruefen) || { echo "$out"; return 0; }
+  grep -v '^GRUPPEN=' <<<"$out"
+  gr=$(sed -n 's/^GRUPPEN=//p' <<<"$out")
+  [[ -n $gr ]] || return 0
+  echo; echo "Was ersetzt wird, hebt die Toolbox vorher auf; bei behaltenen Dateien legt sie Gambios neue Fassung daneben."
+  echo "Beides lässt sich später einzeln zurückholen bzw. einspielen (Menüpunkt „Beim Update ersetzte Dateien zurückholen“)."
+  for g in ${gr//,/ }; do
+    case $g in
+      bilder)    yesno "Bilder & Icons durch Gambios Fassung ersetzen? (n = deine behalten)" n || keepg+=${keepg:+,}bilder ;;
+      angepasst) yesno "Angepasste Gambio-Dateien ersetzen? (empfohlen; n = deine behalten, kann das Update stören)" j || keepg+=${keepg:+,}angepasst ;;
+      design)    yesno "Vorlagen, Styles & Texte ersetzen? (meist Gambios eigene Änderungen)" j || keepg+=${keepg:+,}design ;;
+    esac
+  done
+  return 0
+}
+
+tb_pick_files() { # tb_pick_files "BEFEHL, der Pfade liefert" -> Auswahl in $TMPDIR_SCRIPT/sel.lst (Rückgabe 1 = abgebrochen)
+  local list=$TMPDIR_SCRIPT/pick.lst sel=$TMPDIR_SCRIPT/sel.lst pat m
+  $1 > "$list" 2>/dev/null || true
+  m=$(wc -l < "$list")
+  (( m )) || { echo "Keine Dateien zum Zurückholen."; return 1; }
+  while :; do
+    ask pat "Welche zurückholen? Suchbegriff (z.B. images/icons oder .png), * = alle, leer = abbrechen" ""
+    [[ -z $pat ]] && return 1
+    if [[ $pat == '*' ]]; then cp "$list" "$sel"; else grep -iF -- "$pat" "$list" > "$sel" || true; fi
+    m=$(wc -l < "$sel")
+    (( m )) || { bad "Keine Datei passt zu „$pat“."; continue; }
+    head -25 "$sel" | sed 's/^/    /'; (( m > 25 )) && echo "    … und $(( m - 25 )) weitere"
+    yesno "Diese $m Datei(en) zurückholen? (Die jetzigen Fassungen werden vorher aufgehoben)" n && return 0
   done
 }
 
