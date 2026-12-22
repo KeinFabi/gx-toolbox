@@ -36,7 +36,7 @@
 # Das ganze Skript steht in { ... }: Bash liest es so vor dem Start vollständig ein,
 # ein Austausch der Datei während eines Laufs kann ihn nicht mehr durcheinanderbringen.
 {
-SCRIPT_VERSION=2026.12.22.2
+SCRIPT_VERSION=2026.12.22.3
 SH_URL=https://updates.keinfabi.de/gambio-toolbox.sh
 ORIG_ARGS=("$@")
 set -Eeuo pipefail
@@ -868,7 +868,7 @@ backup_overview() { # gibt 1 zurück, wenn etwas nicht stimmt
 GXTB_REL=GXModules/KeinFabi/GXToolbox
 GXTB_FEED=${GXTB_FEED:-https://updates.keinfabi.de/gxtoolbox/latest.json}
 GXTB_PUBKEY=G5mmoz4oMZZdVNgXPcbBm2VijMiX8M3S7An+wlX0dHY=
-GXTB_MIN=1.3.5   # ab dieser Modul-Version gibt es die Kommandozeile (cli.php)
+GXTB_MIN=1.3.6   # ab dieser Modul-Version gibt es die Kommandozeile (cli.php)
 TB_SHOP=""; TB_PHP=""; TB_AS=()
 
 tb_php_find() { # PHP-Kommandozeile >= 8.0 mit mysqli, zip, sodium, curl (neueste zuerst)
