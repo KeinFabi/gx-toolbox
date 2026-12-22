@@ -36,6 +36,26 @@ des Shops kopieren und das Modul im Gambio-Admin installieren. Alles Weitere ste
 
 Wie alles funktioniert, steht in der [Anleitung](ANLEITUNG.md).
 
+## Server-Skript für SSH
+
+Wer Zugriff per SSH hat, bekommt mit `gambio-toolbox.sh` dieselben Funktionen im Terminal – auch dann, wenn der Gambio-Admin
+nicht mehr erreichbar ist. Dazu kommen ein Testshop mit eigener Domain samt Datenbank und Webserver-Eintrag, Backups mit
+Spiegelung auf einen zweiten Server sowie Wiederherstellen.
+
+```bash
+curl -fsSLO https://updates.keinfabi.de/gambio-toolbox.sh && bash gambio-toolbox.sh
+```
+
+Ersatzquelle, falls der Update-Server nicht erreichbar ist:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/KeinFabi/gx-toolbox/main/gambio-toolbox.sh && bash gambio-toolbox.sh
+```
+
+Das Skript prüft beim Start, ob es eine neuere Fassung gibt, und tauscht sich nur aus, wenn die Signatur stimmt.
+Für Zustand & Sicherheit, Zusatzfunktionen und Gambio-Update nutzt es das Modul im Shop (installiert es bei Bedarf)
+und braucht dafür PHP 8 auf der Kommandozeile.
+
 ## Versionen
 
 Jede Version gibt es als [Release](../../releases) mit fertiger ZIP. Was sich geändert hat, steht dort und im [Versionsverlauf](CHANGELOG.md).
